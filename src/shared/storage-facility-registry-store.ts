@@ -71,13 +71,6 @@ export function setCachedStorageFacilityRegistry(registry: RawStorageFacilityReg
   cache = { registry, source: 'rpc' };
 }
 
-/** Test-only: reset cache state so suites can exercise the drain-once behavior. */
-export function __resetStorageFacilityRegistryStoreForTests(): void {
-  cache = { registry: undefined, source: 'none' };
-  drained = false;
-  reader = defaultBootstrapReader;
-}
-
 /** Test-only: inject a fake bootstrap reader. */
 export function __setBootstrapReaderForTests(fn: (key: string) => unknown): void {
   reader = fn;

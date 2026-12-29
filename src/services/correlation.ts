@@ -3,8 +3,7 @@
  * Core logic is in analysis-core.ts (shared with worker).
  */
 
-import type { ClusteredEvent, MarketData } from '@/types';
-import type { PredictionMarket } from '@/services/prediction';
+import type { ClusteredEvent } from '@/types';
 import { getSourceType } from '@/config/feeds';
 import {
   analyzeCorrelationsCore,
@@ -24,10 +23,6 @@ const recentSignalKeys = new Map<string, number>();
 
 const DEFAULT_DEDUPE_TTL = 30 * 60 * 1000;
 const DEDUPE_TTLS: Record<string, number> = {
-  silent_divergence: 6 * 60 * 60 * 1000,
-  flow_price_divergence: 6 * 60 * 60 * 1000,
-  explained_market_move: 6 * 60 * 60 * 1000,
-  prediction_leads_news: 2 * 60 * 60 * 1000,
   keyword_spike: 30 * 60 * 1000,
 };
 
@@ -54,16 +49,12 @@ function markSignalSeen(key: string): void {
 }
 
 export function analyzeCorrelations(
-  events: ClusteredEvent[],
-  predictions: PredictionMarket[],
-  markets: MarketData[]
+  events: ClusteredEvent[]
 ): CorrelationSignal[] {
   const getSourceTypeFn = (source: string): SourceType => getSourceType(source) as SourceType;
 
   const { signals, snapshot } = analyzeCorrelationsCore(
     events,
-    predictions,
-    markets,
     previousSnapshot,
     getSourceTypeFn,
     isRecentDuplicate,

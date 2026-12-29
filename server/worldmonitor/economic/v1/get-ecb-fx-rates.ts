@@ -5,7 +5,7 @@ import type {
   EcbFxRate,
 } from '../../../../src/generated/server/worldmonitor/economic/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'economic:ecb-fx-rates:v1';
 
@@ -18,7 +18,7 @@ export async function getEcbFxRates(
   _req: GetEcbFxRatesRequest,
 ): Promise<GetEcbFxRatesResponse> {
   try {
-    const cached = await getCachedJson(SEED_CACHE_KEY, true) as {
+    const cached = await getCachedJson(SEED_CACHE_KEY) as {
       rates: Record<string, { rate: number; date: string; change1d: number }>;
       updatedAt: string;
       seededAt: number;

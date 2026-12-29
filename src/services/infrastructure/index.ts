@@ -9,38 +9,20 @@
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import {
   InfrastructureServiceClient,
-  type ListInternetDdosAttacksResponse,
-  type ListInternetOutagesResponse,
-  type ListInternetTrafficAnomaliesResponse,
   type ListServiceStatusesResponse,
-  type InternetOutage as ProtoOutage,
   type ServiceStatus as ProtoServiceStatus,
 } from '@/generated/client/worldmonitor/infrastructure/v1/service_client';
-import type { InternetOutage } from '@/types';
 import { createCircuitBreaker } from '@/utils';
-import { isFeatureAvailable } from '../runtime-config';
 import { getHydratedData } from '@/services/bootstrap';
 
 // ---- Client + Circuit Breakers ----
 
 const client = new InfrastructureServiceClient(getRpcBaseUrl(), { fetch: (...args) => globalThis.fetch(...args) });
-const outageBreaker = createCircuitBreaker<ListInternetOutagesResponse>({ name: 'Internet Outages', cacheTtlMs: 30 * 60 * 1000, persistCache: true });
 const statusBreaker = createCircuitBreaker<ListServiceStatusesResponse>({ name: 'Service Statuses', cacheTtlMs: 30 * 60 * 1000, persistCache: true });
-const ddosBreaker = createCircuitBreaker<ListInternetDdosAttacksResponse>({ name: 'DDoS Attacks', cacheTtlMs: 30 * 60 * 1000, persistCache: true });
-const trafficAnomaliesBreaker = createCircuitBreaker<ListInternetTrafficAnomaliesResponse>({ name: 'Traffic Anomalies', cacheTtlMs: 30 * 60 * 1000, persistCache: true });
-
-const emptyOutageFallback: ListInternetOutagesResponse = { outages: [], pagination: undefined };
 const emptyStatusFallback: ListServiceStatusesResponse = { statuses: [] };
-const emptyDdosFallback: ListInternetDdosAttacksResponse = { protocol: [], vector: [], dateRangeStart: '', dateRangeEnd: '', topTargetLocations: [] };
-const emptyAnomaliesFallback: ListInternetTrafficAnomaliesResponse = { anomalies: [], totalCount: 0 };
 
 // ---- Proto enum -> legacy string adapters ----
 
-const SEVERITY_REVERSE: Record<string, 'partial' | 'major' | 'total'> = {
-  OUTAGE_SEVERITY_PARTIAL: 'partial',
-  OUTAGE_SEVERITY_MAJOR: 'major',
-  OUTAGE_SEVERITY_TOTAL: 'total',
-};
 
 const STATUS_REVERSE: Record<string, 'operational' | 'degraded' | 'outage' | 'unknown'> = {
   SERVICE_OPERATIONAL_STATUS_OPERATIONAL: 'operational',
@@ -51,92 +33,10 @@ const STATUS_REVERSE: Record<string, 'operational' | 'degraded' | 'outage' | 'un
   SERVICE_OPERATIONAL_STATUS_UNSPECIFIED: 'unknown',
 };
 
-// ---- Adapter: proto InternetOutage -> legacy InternetOutage ----
-
-function toOutage(proto: ProtoOutage): InternetOutage {
-  return {
-    id: proto.id,
-    title: proto.title,
-    link: proto.link,
-    description: proto.description,
-    pubDate: proto.detectedAt ? new Date(proto.detectedAt) : new Date(),
-    country: proto.country,
-    region: proto.region || undefined,
-    lat: proto.location?.latitude ?? 0,
-    lon: proto.location?.longitude ?? 0,
-    severity: SEVERITY_REVERSE[proto.severity] || 'partial',
-    categories: proto.categories,
-    cause: proto.cause || undefined,
-    outageType: proto.outageType || undefined,
-    endDate: proto.endedAt ? new Date(proto.endedAt) : undefined,
-  };
-}
-
 // ========================================================================
 // Internet Outages -- replaces src/services/outages.ts
 // ========================================================================
 
-let outagesConfigured: boolean | null = null;
-
-export function isOutagesConfigured(): boolean | null {
-  return outagesConfigured;
-}
-
-export async function fetchInternetOutages(): Promise<InternetOutage[]> {
-  if (!isFeatureAvailable('internetOutages')) {
-    outagesConfigured = false;
-    return [];
-  }
-
-  const hydrated = getHydratedData('outages') as ListInternetOutagesResponse | undefined;
-  const resp = (hydrated?.outages?.length ? hydrated : null) ?? await outageBreaker.execute(async () => {
-    return client.listInternetOutages({
-      country: '',
-      start: 0,
-      end: 0,
-      pageSize: 0,
-      cursor: '',
-    });
-  }, emptyOutageFallback, { shouldCache: (r) => r.outages.length > 0 });
-
-  if (resp.outages.length === 0) {
-    if (outagesConfigured === null) outagesConfigured = false;
-    return [];
-  }
-
-  outagesConfigured = true;
-  return resp.outages.map(toOutage);
-}
-
-export function getOutagesStatus(): string {
-  return outageBreaker.getStatus();
-}
-
-// ========================================================================
-// DDoS Attacks -- L3/L4 attack summaries from Cloudflare Radar
-// ========================================================================
-
-export async function fetchDdosAttacks(): Promise<ListInternetDdosAttacksResponse> {
-  const hydrated = getHydratedData('ddosAttacks') as ListInternetDdosAttacksResponse | undefined;
-  if (hydrated?.protocol?.length || hydrated?.vector?.length) return hydrated;
-
-  return ddosBreaker.execute(async () => {
-    return client.listInternetDdosAttacks({});
-  }, emptyDdosFallback, { shouldCache: (r) => r.protocol.length > 0 || r.vector.length > 0 });
-}
-
-// ========================================================================
-// Traffic Anomalies -- anomalous traffic patterns from Cloudflare Radar
-// ========================================================================
-
-export async function fetchTrafficAnomalies(country?: string): Promise<ListInternetTrafficAnomaliesResponse> {
-  const hydrated = getHydratedData('trafficAnomalies') as ListInternetTrafficAnomaliesResponse | undefined;
-  if (hydrated?.anomalies !== undefined && !country) return hydrated;
-
-  return trafficAnomaliesBreaker.execute(async () => {
-    return client.listInternetTrafficAnomalies({ country: country || '' });
-  }, emptyAnomaliesFallback, { shouldCache: (r) => r.anomalies.length > 0 });
-}
 
 // ========================================================================
 // Service Statuses -- replaces direct /api/service-status fetch

@@ -10,7 +10,7 @@ import type {
   ListFireDetectionsResponse,
 } from '../../../../src/generated/server/worldmonitor/wildfire/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'wildfire:fires:v1';
 
@@ -19,7 +19,7 @@ export const listFireDetections: WildfireServiceHandler['listFireDetections'] = 
   _req: ListFireDetectionsRequest,
 ): Promise<ListFireDetectionsResponse> => {
   try {
-    const result = await getCachedJson(SEED_CACHE_KEY, true) as ListFireDetectionsResponse | null;
+    const result = await getCachedJson(SEED_CACHE_KEY) as ListFireDetectionsResponse | null;
     return result || { fireDetections: [], pagination: undefined };
   } catch {
     return { fireDetections: [], pagination: undefined };

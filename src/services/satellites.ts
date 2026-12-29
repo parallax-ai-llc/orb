@@ -160,9 +160,3 @@ export function startPropagationLoop(
   }, intervalMs);
   return () => clearInterval(id);
 }
-
-export function getSatelliteStatus(): string {
-  if (Date.now() < cooldownUntil) return 'cooldown';
-  if (failures > 0) return 'degraded';
-  return 'ok';
-}

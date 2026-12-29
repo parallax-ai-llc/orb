@@ -8,35 +8,12 @@ import type {
   TrendDirection,
 } from './types';
 import { haversineKm } from '@/utils/distance';
-import { IntelligenceServiceClient } from '@/generated/client/worldmonitor/intelligence/v1/service_client';
-import { premiumFetch } from '@/services/premium-fetch';
-import { hasPremiumAccess } from '@/services/panel-gating';
-
-const LLM_SCORE_THRESHOLD = 60;
-const LLM_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
-const LLM_MAX_CONCURRENT = 3;
-
-interface LlmCacheEntry {
-  assessment: string;
-  timestamp: number;
-}
 
 export class CorrelationEngine {
   private adapters: DomainAdapter[] = [];
   private cards: Map<string, ConvergenceCard[]> = new Map();
   private previousClusters: Map<string, ClusterState[]> = new Map();
-  private llmCache: Map<string, LlmCacheEntry> = new Map();
-  private intelligenceClient: IntelligenceServiceClient;
   private running = false;
-  private llmInFlight = 0;
-
-  constructor() {
-    // Use '' base URL — requests go to current origin, same as other panels.
-    // premiumFetch — deductSituation is in PREMIUM_RPC_PATHS. globalThis.fetch
-    // (the generated default) would 401 signed-in browser pros so the LLM
-    // assessment never lands. See #3242 review HIGH(new) #1 for the bug class.
-    this.intelligenceClient = new IntelligenceServiceClient('', { fetch: premiumFetch });
-  }
 
   registerAdapter(adapter: DomainAdapter): void {
     this.adapters.push(adapter);
@@ -48,7 +25,6 @@ export class CorrelationEngine {
     if (this.running) return;
     this.running = true;
     try {
-      this.pruneLlmCache();
       const t0 = performance.now();
 
       for (const adapter of this.adapters) {
@@ -68,9 +44,6 @@ export class CorrelationEngine {
           adapter.domain,
           withTrend.map(c => c.state),
         );
-
-        // Queue LLM assessments (non-blocking)
-        this.queueLlmAssessments(cards, adapter);
       }
 
       const elapsed = performance.now() - t0;
@@ -360,92 +333,6 @@ export class CorrelationEngine {
       trend: sc.trend,
       timestamp: Date.now(),
     };
-  }
-
-  // ── LLM Assessment ─────────────────────────────────────────
-
-  private queueLlmAssessments(cards: ConvergenceCard[], adapter: DomainAdapter): void {
-    if (!hasPremiumAccess()) return;
-    const pending: Array<{ card: ConvergenceCard; cacheKey: string }> = [];
-    for (const card of cards) {
-      if (card.score < LLM_SCORE_THRESHOLD) continue;
-
-      const cacheKey = this.llmCacheKey(card);
-      const cached = this.llmCache.get(cacheKey);
-      if (cached && (Date.now() - cached.timestamp) < LLM_CACHE_TTL_MS) {
-        card.assessment = cached.assessment;
-        continue;
-      }
-
-      pending.push({ card, cacheKey });
-    }
-
-    for (const { card, cacheKey } of pending) {
-      if (this.llmInFlight >= LLM_MAX_CONCURRENT) break;
-      this.llmInFlight++;
-      void this.fetchAssessment(card, adapter, cacheKey).finally(() => { this.llmInFlight--; });
-    }
-  }
-
-  private llmCacheKey(card: ConvergenceCard): string {
-    const types = [...new Set(card.signals.map(s => s.type))].sort().join(',');
-    const loc = card.countries.sort().join(',') || card.location?.label || 'global';
-    // Include score bucket (10-point granularity) to avoid cache collisions
-    // between clusters with same domain+types+location but different signal counts
-    const scoreBucket = Math.floor(card.score / 10) * 10;
-    return `${card.domain}:${types}:${loc}:s${scoreBucket}`;
-  }
-
-  private async fetchAssessment(
-    card: ConvergenceCard,
-    adapter: DomainAdapter,
-    cacheKey: string,
-  ): Promise<void> {
-    try {
-      const signalSummary = card.signals
-        .map(s => `- [${s.type}] ${s.label} (severity: ${s.severity})`)
-        .join('\n');
-
-      const domainLabels: Record<string, string> = {
-        military: 'military force posture and strike packaging',
-        escalation: 'conflict escalation dynamics',
-        economic: 'economic warfare and sanctions impact',
-        disaster: 'cascading disaster and infrastructure failure',
-      };
-
-      const query = `Analyze this ${domainLabels[adapter.domain] ?? adapter.domain} convergence pattern. ` +
-        `${card.signals.length} signals detected in ${card.countries.join(', ') || card.location?.label || 'region'}:\n${signalSummary}\n\n` +
-        `Convergence score: ${card.score}/100. Trend: ${card.trend}. ` +
-        `What does this pattern indicate? Assess likelihood and potential implications in 2-3 sentences.`;
-
-      const geoContext = card.countries.length > 0
-        ? `Countries: ${card.countries.join(', ')}`
-        : card.location
-          ? `Location: ${card.location.label} (${card.location.lat.toFixed(2)}, ${card.location.lon.toFixed(2)})`
-          : '';
-
-      const resp = await this.intelligenceClient.deductSituation({ query, geoContext, framework: '' });
-
-      if (resp.analysis) {
-        card.assessment = resp.analysis;
-        this.llmCache.set(cacheKey, { assessment: resp.analysis, timestamp: Date.now() });
-
-        document.dispatchEvent(new CustomEvent('wm:correlation-updated', {
-          detail: { domains: [adapter.domain], assessmentUpdate: true },
-        }));
-      }
-    } catch (err) {
-      console.warn(`[CorrelationEngine] LLM assessment failed for ${card.domain}:`, err);
-    }
-  }
-
-  pruneLlmCache(): void {
-    const now = Date.now();
-    for (const [key, entry] of this.llmCache) {
-      if (now - entry.timestamp > LLM_CACHE_TTL_MS) {
-        this.llmCache.delete(key);
-      }
-    }
   }
 }
 

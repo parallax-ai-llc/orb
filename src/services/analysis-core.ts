@@ -11,11 +11,7 @@
 
 import {
   SIMILARITY_THRESHOLD,
-  PREDICTION_SHIFT_THRESHOLD,
-  MARKET_MOVE_THRESHOLD,
   NEWS_VELOCITY_THRESHOLD,
-  FLOW_PRICE_THRESHOLD,
-  ENERGY_COMMODITY_SYMBOLS,
   PIPELINE_KEYWORDS,
   FLOW_DROP_KEYWORDS,
   TOPIC_KEYWORDS,
@@ -24,16 +20,10 @@ import {
   jaccardSimilarity,
   includesKeyword,
   containsTopicKeyword,
-  findRelatedTopics,
   generateSignalId,
   generateDedupeKey,
 } from '@/utils/analysis-constants';
 
-import {
-  extractEntitiesFromClusters,
-  findNewsForMarketSymbol,
-} from './entity-extraction';
-import { getEntityIndex } from './entity-index';
 import { effectivePubDateMs } from './feed-date';
 import type { ThreatLevel, EventCategory, ThreatClassification } from '@/types';
 
@@ -137,32 +127,13 @@ export interface ClusteredEventCore {
   lang?: string;
 }
 
-export interface PredictionMarketCore {
-  title: string;
-  yesPrice: number;
-  volume?: number;
-}
-
-export interface MarketDataCore {
-  symbol: string;
-  name: string;
-  display: string;
-  price: number | null;
-  change: number | null;
-}
-
 export type SignalType =
-  | 'prediction_leads_news'
-  | 'news_leads_markets'
-  | 'silent_divergence'
   | 'velocity_spike'
   | 'keyword_spike'
   | 'convergence'
   | 'triangulation'
   | 'flow_drop'
-  | 'flow_price_divergence'
   | 'geo_convergence'
-  | 'explained_market_move'
   | 'hotspot_escalation'
   | 'sector_cascade'
   | 'military_surge';
@@ -176,8 +147,6 @@ export interface CorrelationSignalCore {
   timestamp: Date;
   data: {
     newsVelocity?: number;
-    marketChange?: number;
-    predictionShift?: number;
     relatedTopics?: string[];
     correlatedEntities?: string[];
     correlatedNews?: string[];
@@ -193,8 +162,6 @@ export type SourceType = 'wire' | 'gov' | 'intel' | 'mainstream' | 'market' | 't
 
 export interface StreamSnapshot {
   newsVelocity: Map<string, number>;
-  marketChanges: Map<string, number>;
-  predictionChanges: Map<string, number>;
   topicVelocityHistory: Map<string, TopicVelocityPoint[]>;
   timestamp: number;
 }
@@ -372,17 +339,6 @@ function averageVelocity(history: TopicVelocityPoint[]): number {
   return total / history.length;
 }
 
-function countRelatedTopicMentions(
-  newsTopics: Map<string, number>,
-  market: Pick<MarketDataCore, 'name' | 'symbol'>
-): number {
-  const marketNameLower = market.name.toLowerCase();
-  const marketSymbolLower = market.symbol.toLowerCase();
-  return Array.from(newsTopics.entries())
-    .filter(([topic]) => marketNameLower.includes(topic) || topic.includes(marketSymbolLower))
-    .reduce((sum, [, velocity]) => sum + velocity, 0);
-}
-
 export function detectPipelineFlowDrops(
   events: ClusteredEventCore[],
   isRecentDuplicate: (key: string) => boolean,
@@ -518,13 +474,11 @@ export function detectTriangulation(
 }
 
 /**
- * Analyze correlations between news, predictions, and markets.
+ * Analyze correlations between news stories.
  * Pure function - state management (snapshots, deduplication) handled by caller.
  */
 export function analyzeCorrelationsCore(
   events: ClusteredEventCore[],
-  predictions: PredictionMarketCore[],
-  markets: MarketDataCore[],
   previousSnapshot: StreamSnapshot | null,
   getSourceType: (source: string) => SourceType,
   isRecentDuplicate: (key: string) => boolean,
@@ -535,10 +489,6 @@ export function analyzeCorrelationsCore(
 
   const newsTopics = extractTopics(events);
   const pipelineFlowSignals = detectPipelineFlowDrops(events, isRecentDuplicate, markSignalSeen);
-  const pipelineFlowMentions = pipelineFlowSignals.length;
-
-  const entityIndex = getEntityIndex();
-  const newsEntityContexts = extractEntitiesFromClusters(events);
 
   const previousHistory = previousSnapshot?.topicVelocityHistory ?? new Map<string, TopicVelocityPoint[]>();
   const currentHistory = new Map<string, TopicVelocityPoint[]>();
@@ -558,45 +508,12 @@ export function analyzeCorrelationsCore(
 
   const currentSnapshot: StreamSnapshot = {
     newsVelocity: newsTopics,
-    marketChanges: new Map(markets.map(m => [m.symbol, m.change ?? 0])),
-    predictionChanges: new Map(predictions.map(p => [p.title.slice(0, 50), p.yesPrice])),
     topicVelocityHistory: currentHistory,
     timestamp: now,
   };
 
   if (!previousSnapshot) {
     return { signals: [], snapshot: currentSnapshot };
-  }
-
-  // Detect prediction shifts
-  for (const pred of predictions) {
-    const key = pred.title.slice(0, 50);
-    const prev = previousSnapshot.predictionChanges.get(key);
-    if (prev !== undefined) {
-      const shift = Math.abs(pred.yesPrice - prev);
-      if (shift >= PREDICTION_SHIFT_THRESHOLD) {
-        const related = findRelatedTopics(pred.title);
-        const newsActivity = related.reduce((sum, t) => sum + (newsTopics.get(t) ?? 0), 0);
-
-        const dedupeKey = generateDedupeKey('prediction_leads_news', key, shift);
-        if (newsActivity < NEWS_VELOCITY_THRESHOLD && !isRecentDuplicate(dedupeKey)) {
-          markSignalSeen(dedupeKey);
-          signals.push({
-            id: generateSignalId(),
-            type: 'prediction_leads_news',
-            title: 'Prediction Market Shift',
-            description: `"${pred.title.slice(0, 60)}..." moved ${shift > 0 ? '+' : ''}${shift.toFixed(1)}% with low news coverage`,
-            confidence: Math.min(0.9, 0.5 + shift / 20),
-            timestamp: new Date(),
-            data: {
-              predictionShift: shift,
-              newsVelocity: newsActivity,
-              relatedTopics: related,
-            },
-          });
-        }
-      }
-    }
   }
 
   // Detect news velocity spikes
@@ -635,90 +552,6 @@ export function analyzeCorrelationsCore(
             : `Velocity ${velocity.toFixed(1)} exceeded cold-start threshold`,
         },
       });
-    }
-  }
-
-  // Detect market moves with entity-aware news correlation
-  for (const market of markets) {
-    const change = Math.abs(market.change ?? 0);
-    if (change < MARKET_MOVE_THRESHOLD) continue;
-
-    const entity = entityIndex.byId.get(market.symbol);
-    const relatedNews = findNewsForMarketSymbol(market.symbol, newsEntityContexts);
-
-    if (relatedNews.length > 0) {
-      const topNews = relatedNews[0]!;
-      const dedupeKey = generateDedupeKey('explained_market_move', market.symbol, change);
-      if (!isRecentDuplicate(dedupeKey)) {
-        markSignalSeen(dedupeKey);
-        const direction = market.change! > 0 ? '+' : '';
-        signals.push({
-          id: generateSignalId(),
-          type: 'explained_market_move',
-          title: 'Market Move Explained',
-          description: `${market.name} ${direction}${market.change!.toFixed(2)}% correlates with: "${topNews.title.slice(0, 60)}..."`,
-          confidence: Math.min(0.9, 0.5 + (relatedNews.length * 0.1) + (change / 20)),
-          timestamp: new Date(),
-          data: {
-            marketChange: market.change!,
-            newsVelocity: relatedNews.length,
-            correlatedEntities: [market.symbol],
-            correlatedNews: relatedNews.map(n => n.clusterId),
-            explanation: `${relatedNews.length} related news item${relatedNews.length > 1 ? 's' : ''} found`,
-          },
-        });
-      }
-    } else {
-      const oldRelatedNews = countRelatedTopicMentions(newsTopics, market);
-
-      const dedupeKey = generateDedupeKey('silent_divergence', market.symbol, change);
-      if (oldRelatedNews < 2 && !isRecentDuplicate(dedupeKey)) {
-        markSignalSeen(dedupeKey);
-        const searchedTerms = entity
-          ? [market.symbol, market.name, ...(entity.keywords?.slice(0, 2) ?? [])].join(', ')
-          : market.symbol;
-        signals.push({
-          id: generateSignalId(),
-          type: 'silent_divergence',
-          title: 'Silent Divergence',
-          description: `${market.name} moved ${market.change! > 0 ? '+' : ''}${market.change!.toFixed(2)}% - no news found for: ${searchedTerms}`,
-          confidence: Math.min(0.8, 0.4 + change / 10),
-          timestamp: new Date(),
-          data: {
-            marketChange: market.change!,
-            newsVelocity: oldRelatedNews,
-            explanation: `Searched: ${searchedTerms}`,
-          },
-        });
-      }
-    }
-  }
-
-  // Detect flow/price divergence for energy commodities
-  for (const market of markets) {
-    if (!ENERGY_COMMODITY_SYMBOLS.has(market.symbol)) continue;
-
-    const change = market.change ?? 0;
-    if (change >= FLOW_PRICE_THRESHOLD) {
-      const relatedNews = countRelatedTopicMentions(newsTopics, market);
-
-      const dedupeKey = generateDedupeKey('flow_price_divergence', market.symbol, change);
-      if (relatedNews < 2 && pipelineFlowMentions === 0 && !isRecentDuplicate(dedupeKey)) {
-        markSignalSeen(dedupeKey);
-        signals.push({
-          id: generateSignalId(),
-          type: 'flow_price_divergence',
-          title: 'Flow/Price Divergence',
-          description: `${market.name} up ${change.toFixed(2)}% without pipeline flow news`,
-          confidence: Math.min(0.85, 0.4 + change / 8),
-          timestamp: new Date(),
-          data: {
-            marketChange: change,
-            newsVelocity: relatedNews,
-            relatedTopics: ['pipeline', market.display],
-          },
-        });
-      }
     }
   }
 

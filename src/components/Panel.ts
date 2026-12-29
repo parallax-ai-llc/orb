@@ -1,11 +1,7 @@
-import { isDesktopRuntime } from '../services/runtime';
-import { invokeTauri } from '../services/tauri-bridge';
 import { t } from '../services/i18n';
 import { h, replaceChildren, safeHtml } from '../utils/dom-utils';
 import { trackPanelResized } from '@/services/analytics';
 import { getAiFlowSettings } from '@/services/ai-flow-settings';
-import { getSecretState } from '@/services/runtime-config';
-import { PanelGateReason } from '@/services/panel-gating';
 
 export type PanelSeverity = 'critical' | 'high' | 'medium' | 'low' | 'none';
 
@@ -16,15 +12,10 @@ export interface PanelOptions {
   className?: string;
   trackActivity?: boolean;
   infoTooltip?: string;
-  premium?: 'locked' | 'enhanced';
   closable?: boolean;
   collapsible?: boolean;
   defaultRowSpan?: number;
 }
-
-const lockSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>`;
-
-const upgradeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="16 12 12 8 8 12"/><line x1="12" y1="16" x2="12" y2="8"/></svg>`;
 
 const PANEL_SPANS_KEY = 'worldmonitor-panel-spans';
 
@@ -237,15 +228,6 @@ export class Panel {
   private retryCountdownTimer: ReturnType<typeof setInterval> | null = null;
   private retryAttempt = 0;
   private _fetching = false;
-  private _locked = false;
-  // Snapshot of this.content's children at the moment showLocked /
-  // showGatedCta replaces them with a lock CTA. unlockPanel re-attaches
-  // these nodes so subclasses whose UI is constructed once (typically in
-  // the ctor — chips, input rows, static chrome) don't end up with a
-  // permanently empty body after a FREE→PRO auth-state cycle. The cache
-  // holds the actual DOM nodes; reattaching preserves any listeners and
-  // any subclass references like `this.inputEl`.
-  private _savedContent: ChildNode[] | null = null;
   private _collapsed = false;
   private _collapseBtn: HTMLButtonElement | null = null;
 
@@ -307,11 +289,6 @@ export class Panel {
       this.newBadgeEl.className = 'panel-new-badge';
       this.newBadgeEl.style.display = 'none';
       headerLeft.appendChild(this.newBadgeEl);
-    }
-
-    if (options.premium && !getSecretState('WORLDMONITOR_API_KEY').present) {
-      const proBadge = h('span', { className: 'panel-pro-badge' }, t('premium.pro'));
-      headerLeft.appendChild(proBadge);
     }
 
     this.header.appendChild(headerLeft);
@@ -791,7 +768,6 @@ export class Panel {
   }
 
   public showLoading(message = t('common.loading')): void {
-    if (this._locked) return;
     this.setErrorState(false);
     this.clearRetryCountdown();
     replaceChildren(this.content,
@@ -806,7 +782,6 @@ export class Panel {
   }
 
   public showError(message?: string, onRetry?: () => void, autoRetrySeconds?: number): void {
-    if (this._locked) return;
     this.clearRetryCountdown();
     this.setErrorState(true);
     if (onRetry !== undefined) this.retryCallback = onRetry;
@@ -845,103 +820,7 @@ export class Panel {
     this.retryAttempt = 0;
   }
 
-  public showLocked(features: string[] = []): void {
-    this._locked = true;
-    this.clearRetryCountdown();
-    this._snapshotContentForRestore();
-
-    for (let child = this.header.nextElementSibling; child && child !== this.content; child = child.nextElementSibling) {
-      (child as HTMLElement).style.display = 'none';
-    }
-    this.element.classList.add('panel-is-locked');
-
-    const iconEl = h('div', { className: 'panel-locked-icon' });
-    iconEl.innerHTML = lockSvg;
-
-    const lockedChildren: (HTMLElement | string)[] = [
-      iconEl,
-      h('div', { className: 'panel-locked-desc' }, t('premium.lockedDesc')),
-    ];
-
-    if (features.length > 0) {
-      const featureList = h('ul', { className: 'panel-locked-features' });
-      for (const feat of features) {
-        featureList.appendChild(h('li', {}, feat));
-      }
-      lockedChildren.push(featureList);
-    }
-
-    // Upgrade CTA removed in this fork — panel just shows locked state without an upgrade path.
-
-    replaceChildren(this.content, h('div', { className: 'panel-locked-state' }, ...lockedChildren));
-  }
-
-  public showGatedCta(reason: PanelGateReason, _onAction: () => void): void {
-    const config: Record<string, { icon: string; desc: string }> = {
-      [PanelGateReason.ANONYMOUS]: {
-        icon: lockSvg,
-        desc: t('premium.signInToUnlock'),
-      },
-      [PanelGateReason.FREE_TIER]: {
-        icon: upgradeSvg,
-        desc: t('premium.upgradeDesc'),
-      },
-    };
-
-    const entry = config[reason];
-    if (!entry) return;
-
-    this._locked = true;
-    this.clearRetryCountdown();
-    this._snapshotContentForRestore();
-
-    for (let child = this.header.nextElementSibling; child && child !== this.content; child = child.nextElementSibling) {
-      (child as HTMLElement).style.display = 'none';
-    }
-    this.element.classList.add('panel-is-locked');
-
-    const iconEl = h('div', { className: 'panel-locked-icon' });
-    iconEl.innerHTML = entry.icon;
-
-    const descEl = h('div', { className: 'panel-locked-desc' }, entry.desc);
-
-    // Upgrade/Sign-in CTA button removed in this fork.
-    replaceChildren(this.content, h('div', { className: 'panel-locked-state' }, iconEl, descEl));
-  }
-
-  public unlockPanel(): void {
-    if (!this._locked) return;
-    this._locked = false;
-    this.element.classList.remove('panel-is-locked');
-    // Re-show hidden elements
-    for (let child = this.header.nextElementSibling; child && child !== this.content; child = child.nextElementSibling) {
-      (child as HTMLElement).style.display = '';
-    }
-    // Restore the pre-lock content if we have it. The saved nodes are the
-    // ORIGINAL DOM nodes the subclass built — reattaching preserves event
-    // listeners and any references the subclass holds (this.inputEl etc.),
-    // and fixes constructor-only subclasses (DeductionPanel,
-    // ChatAnalystPanel, …) that would otherwise end up with an empty body.
-    // Fall back to the legacy empty-content behaviour if nothing was saved.
-    if (this._savedContent !== null) {
-      replaceChildren(this.content, ...this._savedContent);
-      this._savedContent = null;
-    } else {
-      replaceChildren(this.content);
-    }
-  }
-
-  // Capture this.content's current child nodes so unlockPanel can put them
-  // back. Only snapshots on the FIRST transition into a lock state — a
-  // re-entrant showLocked / showGatedCta must not overwrite the cache with
-  // the locked-state CTA. The cache is cleared by unlockPanel on restore.
-  private _snapshotContentForRestore(): void {
-    if (this._savedContent !== null) return;
-    this._savedContent = Array.from(this.content.childNodes);
-  }
-
   public showRetrying(message?: string, countdownSeconds?: number): void {
-    if (this._locked) return;
     this.clearRetryCountdown();
     this.setErrorState(true);
 
@@ -998,15 +877,6 @@ export class Panel {
 
   public showConfigError(message: string): void {
     const msgEl = h('div', { className: 'config-error-message' }, message);
-    if (isDesktopRuntime()) {
-      msgEl.appendChild(
-        h('button', {
-          type: 'button',
-          className: 'config-error-settings-btn',
-          onClick: () => void invokeTauri<void>('open_settings_window_command').catch(() => { }),
-        }, t('components.panel.openSettings')),
-      );
-    }
     replaceChildren(this.content, msgEl);
   }
 
@@ -1032,7 +902,6 @@ export class Panel {
   }
 
   public setContent(html: string): void {
-    if (this._locked) return;
     this.setErrorState(false);
     this.clearRetryCountdown();
     this.retryAttempt = 0;
@@ -1166,10 +1035,6 @@ export class Panel {
       this.contentDebounceTimer = null;
     }
     this.pendingContentHtml = null;
-    // Drop the snapshot of pre-lock children so a panel destroyed while
-    // still in the locked state doesn't retain the detached DOM subtree
-    // for the lifetime of the Panel instance. PR #3814 review (Greptile P2).
-    this._savedContent = null;
 
     if (this.tooltipCloseHandler) {
       document.removeEventListener('click', this.tooltipCloseHandler);

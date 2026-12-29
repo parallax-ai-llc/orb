@@ -2,7 +2,6 @@ import './styles/base-layer.css';
 import './styles/parallax-overrides.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as Sentry from '@sentry/browser';
-import { inject } from '@vercel/analytics';
 import { App } from './App';
 import { installUtmInterceptor } from './utils/utm';
 
@@ -14,7 +13,7 @@ const sentryDsn = import.meta.env.VITE_SENTRY_DSN?.trim();
 // first-party callers that hit the same hosts directly (e.g.
 // `MapContainer.fetchAndApplyRadar` → `api.rainviewer.com`). The set IS the
 // safety: only known third-party hosts are suppressed; first-party fetches
-// to `api.worldmonitor.app` and the self-hosted R2 PMTiles bucket are NOT
+// to `orb.parallax.kr` and the self-hosted R2 PMTiles bucket are NOT
 // in the set, so genuine basemap / API regressions still surface.
 const THIRD_PARTY_FETCH_HOST_ALLOWLIST = new Set([
   'tilecache.rainviewer.com',
@@ -27,16 +26,11 @@ const THIRD_PARTY_FETCH_HOST_ALLOWLIST = new Set([
 // Initialize Sentry error tracking (early as possible)
 Sentry.init({
   dsn: sentryDsn || undefined,
-  release: `worldmonitor@${__APP_VERSION__}`,
-  environment: (location.hostname === 'worldmonitor.app' || location.hostname.endsWith('.worldmonitor.app')) ? 'production'
-    : location.hostname.includes('vercel.app') ? 'preview'
-    : 'development',
-  enabled: Boolean(sentryDsn) && !location.hostname.startsWith('localhost') && !('__TAURI_INTERNALS__' in window),
-  allowUrls: [
-    /https?:\/\/(www\.|tech\.|finance\.|commodity\.|happy\.)?worldmonitor\.app/,
-    /https?:\/\/.*\.vercel\.app/,
-  ],
-  sendDefaultPii: true,
+  release: `orb@${__APP_VERSION__}`,
+  environment: location.hostname === 'orb.parallax.kr' ? 'production' : 'development',
+  enabled: Boolean(sentryDsn) && !location.hostname.startsWith('localhost'),
+  allowUrls: [/https:\/\/orb\.parallax\.kr/],
+  sendDefaultPii: false,
   tracesSampleRate: 0.1,
   ignoreErrors: [
     'Invalid WebGL2RenderingContext',
@@ -54,7 +48,7 @@ Sentry.init({
     /Unable to load image/,
     /Non-Error promise rejection captured with value:/,
     /Connection to Indexed Database server lost/,
-    // Library-thrown (Convex client / Clerk persistent cache) when the user's
+    // Library-thrown when the user's
     // browser has IndexedDB disabled (Safari Private Browsing, hardened
     // Firefox, some WebView contexts). Our code only initializes the
     // library; the throw is environmental and unavoidable from our side.
@@ -111,11 +105,6 @@ Sentry.init({
     /setting 'luma'/,
     /ML request .* timed out/,
     /(?:AbortError: )?The operation was aborted\.?\s*$/,
-    // Bare `Uncaught Error: AbortError` (no message body) from Convex
-    // server-side action timeouts auto-captured by Convex's Sentry
-    // integration. Zero-frame, environment 'prod', no actionable context
-    // — the action retries cleanly. WORLDMONITOR-QH.
-    /^Uncaught Error: AbortError$/,
     /Unexpected end of script/,
     /Style is not done loading/,
     /Event `CustomEvent`.*captured as promise rejection/,
@@ -141,7 +130,6 @@ Sentry.init({
     /Attempting to change value of a readonly property/,
     /reading 'nodeType'/,
     /The node to be removed is not a child of this node/,
-    /The object can not be found here/, // Safari variant of above (Clerk SDK removeChild on detached DOM)
     /feature named .\w+. was not found/,
     /a2z\.onStatusUpdate/,
     /Attempting to run\(\), but is already running/,
@@ -281,14 +269,8 @@ Sentry.init({
     /onAppPageCallback is not defined/, // Android Chrome WebView injection (Huawei/Samsung browsers)
     /\.at is not a function/, // Instagram/older Android in-app browsers missing Array.at()
     /Response cannot have a body with the given status/, // Safari: Response constructor with 204/304 + body
-    /ClerkJS: Network error/, // Clerk SDK transient network failures on user devices
-    /^ClerkJS: Response: needs_(?:first|second)_factor\b/, // Clerk SDK auth-flow branch not yet supported; SDK-internal limitation, not our code — WORLDMONITOR-Q1. Narrow to the observed `needs_*_factor` family so future actionable `ClerkJS: Response: <something>` errors (e.g. misconfigured redirect URI) still surface.
     /doesn't provide an export named/, // stale cached chunk after deploy references removed export
     /Possible side-effect in debug-evaluate/, // Chrome DevTools internal EvalError
-    /ConvexError: CONFLICT/, // Expected OCC rejection on concurrent preference saves
-    /ConvexError: API_ACCESS_REQUIRED/, // Expected business error: free user opens API Keys tab; client handles gracefully (UnifiedSettings.ts:731-738) — WORLDMONITOR-NA
-    /\[CONVEX [AQM]\(.+?\)\] Connection lost while action was in flight/, // Convex SDK transient WS disconnect
-    /^Invalid start version: \d+:\d+:\d+, transitioning from \d+:\d+:\d+$/, // Convex SDK internal sync protocol error from `remote_query_set.js` (server republished query mid-transition or WS reconnect race) — WORLDMONITOR-Q5
     /Response did not contain `success` or `data`/, // DuckDuckGo browser internal tracker/content-block response — never emitted by our code
     /Cannot set properties of undefined \(setting 'bodyTouched'\)/, // Quark browser (Alibaba mobile) touch-tracking script injection (WORLDMONITOR-N1)
     /Cannot read properties of \w+ \(reading '[^']*[^\x00-\x7F][^']*'\)/, // Non-ASCII property name in message = mojibake/corrupted identifier from injected extension; our bundle emits ASCII-only identifiers (WORLDMONITOR-NS)
@@ -339,7 +321,7 @@ Sentry.init({
     // `MapContainer.fetchAndApplyRadar` hitting `api.rainviewer.com`. The
     // host-allowlist set is the load-bearing safety: only known third-party
     // hosts get suppressed; first-party fetch failures (self-hosted R2 PMTiles
-    // bucket, `api.worldmonitor.app`) are intentionally NOT in the set so a
+    // bucket, `orb.parallax.kr`) are intentionally NOT in the set so a
     // real basemap / API regression is never silently dropped
     // (WORLDMONITOR-NE/NF, WORLDMONITOR-QG).
     if (isHostScopedFetchFailure) {
@@ -431,8 +413,6 @@ Sentry.init({
     // Gated on !hasFirstParty because Sentry wraps first-party handlers, so a genuine app `el.contains(...)` bug
     // can produce a stack containing both main-*.js and sentry-*.js frames.
     if (!hasFirstParty && /Cannot read properties of null \(reading 'contains'\)|null is not an object \(evaluating '\w+\.contains'\)/.test(msg) && frames.some(f => /\/sentry-[A-Za-z0-9_-]+\.js/.test(f.filename ?? ''))) return null;
-    // Suppress Convex WS onmessage JSON.parse truncation (intermittent WS frame splits on Ping/Updated control messages)
-    if (excType === 'SyntaxError' && /is not valid JSON/.test(msg) && !hasFirstParty && frames.some(f => /onmessage/.test(f.function ?? ''))) return null;
     // Suppress errors originating from UV proxy (Ultraviolet service worker)
     if (frames.some(f => /\/uv\/service\//.test(f.filename ?? '') || /uv\.handler/.test(f.filename ?? ''))) return null;
     // Suppress Greasemonkey/Tampermonkey userscript errors (x-plugin-script, stay-userscript.html)
@@ -449,16 +429,6 @@ Sentry.init({
     // pattern above) so an unrelated exception with a FireglassUtils frame
     // isn't silently dropped (WORLDMONITOR-MK).
     if (excType === 'RangeError' && frames.some(f => /FireglassUtils/.test(f.function ?? ''))) return null;
-    // Suppress Chrome Mobile WebView 105+ Request constructor quirk ONLY when
-    // the Dodo checkout lazy chunk is in the stack (WORLDMONITOR-MH). The
-    // exact message is unique to the Fetch § Request() duplex requirement, but
-    // src/services/runtime.ts (runtime fetch patch) also constructs `new
-    // Request(init)` at lines 861/869/902 — without this provenance guard the
-    // same filter would hide a real first-party streaming-fetch regression.
-    // Guard on the vendored chunk name (checkout-*.js = Dodo SDK, lazy-loaded
-    // only when startCheckout runs) so a runtime.ts failure still surfaces.
-    if (/Failed to construct 'Request': The `duplex` member must be specified/.test(msg)
-        && frames.some(f => /\/assets\/checkout-[A-Za-z0-9_-]+\.js/.test(f.filename ?? ''))) return null;
     // Suppress "options is not defined" from browser extension overriding Navigator getter (WORLDMONITOR-JN).
     // Only suppress when stack has no first-party frames (filename=<anonymous> is the extension getter).
     if (/^options is not defined$/.test(msg) && frames.every(f => !f.filename || f.filename === '<anonymous>' || f.filename === '[native code]')) return null;
@@ -477,14 +447,6 @@ Sentry.init({
     // misses it. Scope to excType==='UnknownError' — that type name is WebKit-only and
     // cannot originate from our TypeScript (WORLDMONITOR-NM).
     if (excType === 'UnknownError' && /Cannot inject key into script value/.test(msg)) return null;
-    // Convex SDK re-auth race: during a WebSocket reconnect, `BaseConvexClient.
-    // tryToReauthenticate` can read `this.authState.config.fetchToken` while
-    // authState is transitioning out of `authenticated` state. Known Convex
-    // internal; we use the SDK as-is. Gate by the exact function name so we
-    // don't mask a genuine first-party `fetchToken` regression
-    // (WORLDMONITOR-NJ).
-    if (/Cannot read properties of undefined \(reading 'fetchToken'\)/.test(msg)
-        && frames.some(f => /tryToReauthenticate/.test(f.function ?? ''))) return null;
     // Stale-chunk-after-deploy: modulepreload / dynamic import failures arrive with no
     // stack trace because the browser fires them as synthetic TypeErrors at fetch time,
     // not at any first-party call site. The chunk-reload guard auto-reloads the page,
@@ -569,7 +531,6 @@ Sentry.init({
       || /Invalid or unexpected token/.test(msg)
       || /^Operation timed out/.test(msg)
       || /Cannot inject key into script value/.test(msg)
-      || /Connection lost while action was in flight/.test(msg)
       || /WEBGLRenderPipeline.*Link error/.test(msg)
     )) return null;
     return event;
@@ -591,7 +552,6 @@ function shouldSuppressCspViolation(
   blockedURI: string,
   sourceFile: string,
   cspConnectSrcAllowsHttps: boolean,
-  firstPartyConvexHost: string | null,
 ): boolean {
   // Skip non-enforced violations (report-only from dual-CSP interaction).
   if (disposition && disposition !== 'enforce') return true;
@@ -602,31 +562,17 @@ function shouldSuppressCspViolation(
       if (new URL(blockedURI).protocol === 'https:') return true;
     } catch { /* scheme-only values like "blob" fall through */ }
   }
-  // First-party Convex backend: corporate proxies / privacy extensions that mutate the
-  // page CSP (stripping bare `https:` from connect-src) cause our Convex sync calls to
-  // be CSP-blocked even though our policy allows them. Suppress unconditionally for OUR
-  // configured Convex deployment hostname (`VITE_CONVEX_URL`) so we don't drown Sentry
-  // in 1M+ events/month from those users (WORLDMONITOR-HN). Convex is multi-tenant —
-  // do NOT suppress all `*.convex.cloud`, that would silently swallow blocks to foreign/
-  // attacker-controlled Convex projects. Match by exact hostname only. Real first-party
-  // CSP regressions on this host are caught by the staging deploy + uptime check.
-  if (directive === 'connect-src' && firstPartyConvexHost) {
-    try {
-      if (new URL(blockedURI).hostname === firstPartyConvexHost) return true;
-    } catch { /* scheme-only values fall through */ }
-  }
-  // First-party img-src block on OUR registrable domain: same pattern as the Convex
-  // connect-src case above. Corporate proxies / privacy extensions (Zscaler, Symantec
+  // First-party img-src block on OUR registrable domain: corporate proxies / privacy extensions (Zscaler, Symantec
   // CloudSOC, school content-filters) can strip both `'self'` and `https:` from img-src
   // in the user's effective policy, causing our own favicon and panel icons to be
   // CSP-blocked even though our policy (`img-src 'self' data: blob: https:`) allows
-  // them. Scope to `worldmonitor.app` and its subdomains — img-src blocks to foreign
+  // them. Scope to `orb.parallax.kr` — img-src blocks to foreign
   // hosts (a third-party CDN we never load, attacker-controlled host) still surface
   // (WORLDMONITOR-JP). Suffix check uses a leading `.` so lookalikes like
-  // `worldmonitor.app.evil.com` do NOT match.
+  // `orb.parallax.kr.evil.com` do NOT match.
   //
   // REQUIRE https: protocol — our CSP only allows https: for img-src, so a real
-  // mixed-content regression (`<img src="http://worldmonitor.app/...">`) would be
+  // mixed-content regression (`<img src="http://orb.parallax.kr/...">`) would be
   // blocked by the browser. Suppressing http: blocks on first-party hosts would mask
   // that regression in Sentry. The `cspConnectSrcAllowsHttps` block above uses the
   // same protocol gate for connect-src.
@@ -634,7 +580,7 @@ function shouldSuppressCspViolation(
     try {
       const url = new URL(blockedURI);
       if (url.protocol === 'https:'
-          && (url.hostname === 'worldmonitor.app' || url.hostname.endsWith('.worldmonitor.app'))) return true;
+          && url.hostname === 'orb.parallax.kr') return true;
     } catch { /* scheme-only values fall through */ }
   }
   // YouTube IFrame API loader: explicitly allowed by our script-src
@@ -677,15 +623,13 @@ function shouldSuppressCspViolation(
   if (/googlevideo\.com|youtube\.com\/generate_204/.test(blockedURI)) return true;
   // Corporate/school content filter injections.
   if (/securly\.com|goguardian\.com|contentkeeper\.com/.test(blockedURI)) return true;
-  // Vercel Analytics script.
-  if (/_vercel\/insights\/script\.js/.test(blockedURI)) return true;
   // Third-party stylesheet injection from public CDNs (browser extensions,
   // bookmarklets, "inspect element" UI tools loading antd/bootstrap/etc.).
   // We legitimately load JSON + JS from `cdn.jsdelivr.net` (world-atlas /
   // us-atlas TopoJSON, chart.js in widget-sanitizer iframe), but never
   // CSS — so a `style-src*` block on jsDelivr is by definition third-party
   // injection (WORLDMONITOR-J0 — antd@4 CSS injection, 270 events / 26
-  // users on finance.worldmonitor.app).
+  // users on the finance view).
   if (/^style-src(-elem)?$/.test(directive) && /^https:\/\/cdn\.jsdelivr\.net\//.test(blockedURI)) return true;
   // Inline script blocks from extensions/in-app browsers.
   if (blockedURI === 'inline' && directive === 'script-src-elem') return true;
@@ -710,16 +654,6 @@ const _cspAllowsHttps = (() => {
   if (!metaEl) return false;
   return metaAllows;
 })();
-// Resolve our configured Convex deployment hostname once. Convex is multi-tenant —
-// the CSP filter must scope its first-party suppression to OUR specific hostname,
-// not all *.convex.cloud, otherwise blocks to foreign/attacker tenants get silently
-// dropped too. Returns null when the env var is missing (dev/test); the filter
-// then leaves connect-src violations to fall through to the next rule.
-const _firstPartyConvexHost = ((): string | null => {
-  const url = import.meta.env.VITE_CONVEX_URL;
-  if (typeof url !== 'string' || url.length === 0) return null;
-  try { return new URL(url).hostname; } catch { return null; }
-})();
 // @ts-ignore — expose for tests
 window.__shouldSuppressCspViolation = shouldSuppressCspViolation;
 
@@ -733,7 +667,6 @@ window.addEventListener('securitypolicyviolation', (e) => {
     blocked,
     e.sourceFile ?? '',
     _cspAllowsHttps,
-    _firstPartyConvexHost,
   )) return;
   Sentry.captureMessage(`CSP: ${e.effectiveDirective} blocked ${blocked || '(inline)'}`, {
     level: 'warning',
@@ -751,8 +684,6 @@ window.addEventListener('securitypolicyviolation', (e) => {
 
 import { debugGetCells, getCellCount } from '@/services/geo-convergence';
 import { initMetaTags } from '@/services/meta-tags';
-import { installRuntimeFetchPatch, installWebApiRedirect } from '@/services/runtime';
-import { loadDesktopSecrets } from '@/services/runtime-config';
 import { applyStoredTheme } from '@/utils/theme-manager';
 import { applyFont } from '@/services/font-settings';
 import { SITE_VARIANT } from '@/config/variant';
@@ -763,23 +694,13 @@ import { installSwUpdateHandler } from '@/bootstrap/sw-update';
 // Auto-reload on stale chunk 404s after deployment (Vite fires this for modulepreload failures).
 const chunkReloadStorageKey = installChunkReloadGuard(__APP_VERSION__);
 
-// Initialize Vercel Analytics (10% sampling to reduce costs)
-inject({
-  beforeSend: (event) => (Math.random() > 0.1 ? null : event),
-});
-
 // Initialize dynamic meta tags for sharing
 initMetaTags();
 
-// In desktop mode, route /api/* calls to the local Tauri sidecar backend.
-installRuntimeFetchPatch();
-// In web production, route RPC calls through api.worldmonitor.app (Cloudflare edge).
-installWebApiRedirect();
 // Force-reload tabs running a stale bundle (catches the class of bug where
 // users keep a tab open across a wire-shape change). Skips when build-hash
 // is the 'dev' marker.
 installStaleBundleCheck();
-loadDesktopSecrets().catch(() => {});
 
 // Apply stored theme preference before app initialization (safety net for inline script)
 applyStoredTheme();
@@ -788,13 +709,6 @@ applyFont();
 // Set data-variant on <html> so CSS theme overrides activate
 if (SITE_VARIANT && SITE_VARIANT !== 'full') {
   document.documentElement.dataset.variant = SITE_VARIANT;
-
-  // Swap favicons to variant-specific versions before browser finishes fetching defaults
-  document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(link => {
-    link.href = link.href
-      .replace(/\/favico\/favicon/g, `/favico/${SITE_VARIANT}/favicon`)
-      .replace(/\/favico\/apple-touch-icon/g, `/favico/${SITE_VARIANT}/apple-touch-icon`);
-  });
 }
 
 // Remove no-transition class after first paint to enable smooth theme transitions
@@ -805,17 +719,12 @@ requestAnimationFrame(() => {
 // Clear stale settings-open flag (survives ungraceful shutdown)
 localStorage.removeItem('wm-settings-open');
 
-// Standalone settings/live-channels windows removed in Orb fork (Tauri-only feature).
 installUtmInterceptor();
 const app = new App('app');
-{
-  app
-    .init()
-    .then(() => {
-      clearChunkReloadGuard(chunkReloadStorageKey);
-    })
-    .catch(console.error);
-}
+app
+  .init()
+  .then(() => clearChunkReloadGuard(chunkReloadStorageKey))
+  .catch(console.error);
 
 // Debug helpers for geo-convergence testing (remove in production)
 (window as unknown as Record<string, unknown>).geoDebug = {
@@ -837,17 +746,7 @@ Object.defineProperty(window, 'beta', {
   },
 });
 
-// Suppress native WKWebView context menu in Tauri — allows custom JS context menus
-if ('__TAURI_INTERNALS__' in window || '__TAURI__' in window) {
-  document.addEventListener('contextmenu', (e) => {
-    const target = e.target as HTMLElement;
-    // Allow native menu on text inputs/textareas for copy/paste
-    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
-    e.preventDefault();
-  });
-}
-
-if (!('__TAURI_INTERNALS__' in window) && !('__TAURI__' in window) && 'serviceWorker' in navigator) {
+if ('serviceWorker' in navigator) {
   installSwUpdateHandler({ version: __APP_VERSION__ });
 
   const SW_UPDATE_SUCCESS_INTERVAL_MS = 60 * 60 * 1000;

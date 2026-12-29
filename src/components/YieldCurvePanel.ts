@@ -336,7 +336,7 @@ export class YieldCurvePanel extends Panel {
           <span><svg width="20" height="4" style="vertical-align:middle"><line x1="0" y1="2" x2="20" y2="2" stroke="#3498db" stroke-width="2"/></svg> US (Current)</span>
           <span><svg width="20" height="4" style="vertical-align:middle"><line x1="0" y1="2" x2="20" y2="2" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" stroke-dasharray="4,3"/></svg> US (Prior)</span>
           ${ecbLegend}
-          <span style="margin-left:auto">Source: FRED / ECB</span>
+          <span style="margin-left:auto">Source: US Treasury / ECB</span>
         </div>
       </div>`);
   }

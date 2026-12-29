@@ -10,7 +10,7 @@ import type {
   ListNaturalEventsResponse,
 } from '../../../../src/generated/server/worldmonitor/natural/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'natural:events:v1';
 
@@ -19,7 +19,7 @@ export const listNaturalEvents: NaturalServiceHandler['listNaturalEvents'] = asy
   _req: ListNaturalEventsRequest,
 ): Promise<ListNaturalEventsResponse> => {
   try {
-    const result = await getCachedJson(SEED_CACHE_KEY, true) as { events: ListNaturalEventsResponse['events'] } | null;
+    const result = await getCachedJson(SEED_CACHE_KEY) as { events: ListNaturalEventsResponse['events'] } | null;
     return { events: result?.events || [] };
   } catch {
     return { events: [] };

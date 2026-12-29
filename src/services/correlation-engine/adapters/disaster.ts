@@ -5,7 +5,6 @@ import type { DomainAdapter, SignalEvidence } from '../types';
 // v1 weights: wildfire and cable_alert deferred — renormalized to sum to 1.0.
 const WEIGHTS: Record<string, number> = {
   earthquake: 0.55,
-  infra_outage: 0.45,
 };
 
 export const disasterAdapter: DomainAdapter = {
@@ -45,41 +44,6 @@ export const disasterAdapter: DomainAdapter = {
       });
     }
 
-    // Infrastructure outages — exclude outages in countries with active conflict
-    // events (those are already captured by the escalation adapter to avoid
-    // inflating correlation scores with duplicate signals)
-    const conflictCountries = new Set(
-      (cache.protests?.events ?? [])
-        .filter(p => {
-          const age = now - (p.time?.getTime?.() ?? now);
-          return age <= windowMs;
-        })
-        .map(p => p.country)
-        .filter(Boolean),
-    );
-    const outages = cache.outages ?? [];
-    for (const o of outages) {
-      const age = now - (o.pubDate?.getTime?.() ?? now);
-      if (age > windowMs) continue;
-      if (o.country && conflictCountries.has(o.country)) continue;
-      // Skip outages with sentinel 0/0 coordinates (no real location)
-      if (o.lat == null || o.lon == null || (o.lat === 0 && o.lon === 0)) continue;
-
-      const severityMap: Record<string, number> = { total: 90, major: 70, partial: 40 };
-
-      signals.push({
-        type: 'infra_outage',
-        source: 'signal-aggregator',
-        severity: severityMap[o.severity] ?? 30,
-        lat: o.lat,
-        lon: o.lon,
-        country: o.country,
-        timestamp: o.pubDate?.getTime?.() ?? now,
-        label: `Infra outage: ${o.title}`,
-        rawData: o,
-      });
-    }
-
     // TODO: Add wildfire (FIRMS) and cable health signals when available
     // in AppContext.intelligenceCache.
 
@@ -98,7 +62,6 @@ export const disasterAdapter: DomainAdapter = {
       );
       parts.push(`M${maxMag.toFixed(1)} seismic`);
     }
-    if (types.has('infra_outage')) parts.push('infra disruption');
 
     const quakePlace = cluster.find(s => s.type === 'earthquake')?.label?.split('\u2014')[1]?.trim();
 

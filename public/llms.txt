@@ -2,20 +2,20 @@
 
 > Orb is an advanced OSINT intelligence console offering real-time situational awareness across conflict zones, financial markets, military activity, and critical infrastructure in a single dashboard. The hosted instance at orb.parallax.kr is a free, non-commercial public-interest project operated by Parallax AI with no signup, paywall, ads, or user-data monetization.
 
-Orb aggregates open-source intelligence feeds (ACLED, UCDP, ADS-B, AIS, NASA FIRMS, USGS, Marine Traffic, and many more) and renders them on an interactive 3D globe and 2D map. Five dashboard variants — Global, Tech, Finance, Commodity, Energy — share one codebase and switch via local preference. The project is a fork of [koala73/worldmonitor](https://github.com/koala73/worldmonitor) by Elie Habib, licensed under AGPL-3.0.
+Orb aggregates public feeds (PAN, UCDP, GDELT, adsb.lol, Digitraffic AIS, NASA FIRMS and EONET, USGS, NOAA, CISA, ECB, US Treasury and more) and renders them on an interactive 3D globe and 2D map. Five dashboard variants — Global, Tech, Finance, Commodity, Energy — share one codebase and switch via local preference. The project is a fork of [koala73/worldmonitor](https://github.com/koala73/worldmonitor) by Elie Habib, licensed under AGPL-3.0.
 
 ## Core capabilities
 
-- [Real-time conflict tracking](https://orb.parallax.kr/): ACLED and UCDP armed-conflict event data, geocoded and time-filtered.
-- [Military ADS-B flight monitoring](https://orb.parallax.kr/): live military aircraft positions worldwide.
-- [Maritime AIS ship tracking](https://orb.parallax.kr/): commercial and naval vessel positions, port activity, and chokepoint traffic.
+- [Real-time conflict tracking](https://orb.parallax.kr/): UCDP armed-conflict events and GDELT protest events, geocoded and time-filtered.
+- [Military ADS-B flight monitoring](https://orb.parallax.kr/): live military aircraft positions from adsb.lol volunteers.
+- [Maritime AIS ship tracking](https://orb.parallax.kr/): vessel positions in the Baltic Sea from Digitraffic.
 - [Satellite fire detection](https://orb.parallax.kr/): NASA FIRMS active fire and thermal anomaly detection.
 - [Nuclear and critical infrastructure mapping](https://orb.parallax.kr/): reactors, refineries, pipelines, grid nodes, submarine cables.
-- [Internet outage and submarine cable monitoring](https://orb.parallax.kr/): cable status, BGP anomalies, country-level connectivity dips.
+- [Space weather](https://orb.parallax.kr/): geomagnetic activity, solar flares and NOAA alerts.
 - [Country Instability Index (CII)](https://orb.parallax.kr/): composite scoring across conflict, economic, and infrastructure signals.
-- [Markets and macro](https://orb.parallax.kr/): equities, commodities, FX, and crypto with cross-asset correlations.
+- [Markets and macro](https://orb.parallax.kr/): government bond yields, euro exchange rates, futures positioning, food prices and gas storage.
 - [Earthquakes and natural disasters](https://orb.parallax.kr/): USGS seismic feed, tsunami advisories, severe weather alerts.
-- [Cyber threat detection](https://orb.parallax.kr/): public CTI feeds and incident telemetry.
+- [Exploited vulnerabilities](https://orb.parallax.kr/): the CISA catalogue of flaws used in attacks.
 
 ## Project
 

@@ -1,6 +1,5 @@
 import type { CorrelationSignal } from './correlation';
 import { mlWorker } from './ml-worker';
-import { generateSummary } from './summarization';
 import { SUPPRESSED_TRENDING_TERMS, escapeRegex, generateSignalId, tokenize } from '@/utils/analysis-constants';
 import { t } from '@/services/i18n';
 
@@ -68,7 +67,6 @@ const BASELINE_WINDOW_MS = 7 * DAY_MS;
 const BASELINE_REFRESH_MS = HOUR_MS;
 const SPIKE_COOLDOWN_MS = 30 * 60 * 1000;
 const MAX_TRACKED_TERMS = 10000;
-const MAX_AUTO_SUMMARIES_PER_HOUR = 5;
 const MIN_TOKEN_LENGTH = 3;
 const MIN_SPIKE_SOURCE_COUNT = 2;
 const CONFIG_KEY = 'worldmonitor-trending-config-v1';
@@ -225,15 +223,6 @@ function collectMLEntities(rawEntities: MLEntity[] | undefined): string[] {
   return entities;
 }
 
-function dedupeEntityTerms(entities: string[]): string[] {
-  const deduped = new Map<string, string>();
-  for (const entity of entities) {
-    const key = toTermKey(entity);
-    if (!key || deduped.has(key)) continue;
-    deduped.set(key, entity);
-  }
-  return Array.from(deduped.values());
-}
 
 async function extractMLEntitiesForTexts(texts: string[]): Promise<string[][]> {
   if (!mlWorker.isAvailable || texts.length === 0) {
@@ -249,22 +238,6 @@ async function extractMLEntitiesForTexts(texts: string[]): Promise<string[][]> {
     }
   }
   return entitiesByText;
-}
-
-export async function extractEntitiesWithML(text: string): Promise<string[]> {
-  const regexEntities = extractEntities(text);
-  if (!mlWorker.isAvailable) return dedupeEntityTerms(regexEntities);
-
-  try {
-    const mlEntitiesByText = await extractMLEntitiesForTexts([text]);
-    return dedupeEntityTerms([
-      ...regexEntities,
-      ...(mlEntitiesByText[0] ?? []),
-    ]);
-  } catch (error) {
-    console.debug('[TrendingKeywords] ML entity extraction failed, using regex entities only:', error);
-    return dedupeEntityTerms(regexEntities);
-  }
 }
 
 function headlineKey(headline: TrendingHeadlineInput): string {
@@ -435,12 +408,6 @@ function checkForSpikes(now: number, config: TrendingConfig, blockedTerms: Set<s
   return spikes.sort((a, b) => b.count - a.count);
 }
 
-function canRunAutoSummary(now: number): boolean {
-  while (autoSummaryRuns.length > 0 && now - autoSummaryRuns[0]! > HOUR_MS) {
-    autoSummaryRuns.shift();
-  }
-  return autoSummaryRuns.length < MAX_AUTO_SUMMARIES_PER_HOUR;
-}
 
 function pushSignal(signal: CorrelationSignal): void {
   pendingSignals.push(signal);
@@ -517,23 +484,10 @@ async function handleSpike(spike: TrendingSpike, config: TrendingConfig): Promis
     }
 
     const windowHours = Math.round((spike.windowMs / HOUR_MS) * 10) / 10;
-    const headlines = spike.headlines.slice(0, 6).map(h => h.title);
     const multiplierText = spike.baseline > 0 ? `${spike.multiplier.toFixed(1)}x baseline` : 'cold-start threshold';
 
     let description = `${spike.term} is appearing across ${spike.uniqueSources} sources (${spike.count} mentions in ${windowHours}h).`;
 
-    const now = Date.now();
-    if (config.autoSummarize && headlines.length >= 2 && canRunAutoSummary(now)) {
-      autoSummaryRuns.push(now);
-      const summary = await generateSummary(
-        headlines,
-        undefined,
-        `Breaking: "${spike.term}" mentioned ${spike.count}x in ${windowHours}h (${multiplierText})`
-      );
-      if (summary?.summary) {
-        description = summary.summary;
-      }
-    }
 
     const priorityBoost = spike.multiplier >= 5 ? 0.9 : spike.multiplier >= 3 ? 0.75 : 0.6;
     const confidence = spike.baseline > 0
@@ -647,10 +601,6 @@ export function drainTrendingSignals(): CorrelationSignal[] {
   return pendingSignals.splice(0, pendingSignals.length);
 }
 
-export function getTrendingConfig(): TrendingConfig {
-  return { ...readConfig() };
-}
-
 export function updateTrendingConfig(update: Partial<TrendingConfig>): TrendingConfig {
   const next = sanitizeConfig({
     ...readConfig(),
@@ -666,16 +616,4 @@ export function suppressTrendingTerm(term: string): TrendingConfig {
   const blocked = new Set(config.blockedTerms);
   blocked.add(toTermKey(term));
   return updateTrendingConfig({ blockedTerms: Array.from(blocked) });
-}
-
-export function unsuppressTrendingTerm(term: string): TrendingConfig {
-  const config = readConfig();
-  const normalized = toTermKey(term);
-  return updateTrendingConfig({
-    blockedTerms: config.blockedTerms.filter(entry => toTermKey(entry) !== normalized),
-  });
-}
-
-export function getTrackedTermCount(): number {
-  return termFrequency.size;
 }

@@ -291,11 +291,3 @@ export function resolveTradeRouteSegments(): TradeRouteSegment[] {
   return segments;
 }
 
-let validRouteIds: Set<string> | null = null;
-
-export function getChokepointRoutes(waterwayId: string): TradeRoute[] {
-  if (!validRouteIds) {
-    validRouteIds = new Set(resolveTradeRouteSegments().map(s => s.routeId));
-  }
-  return TRADE_ROUTES.filter(r => validRouteIds!.has(r.id) && r.waypoints.includes(waterwayId));
-}

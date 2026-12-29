@@ -19,7 +19,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
   full: {
     politics: [
       { name: 'BBC World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
-      { name: 'Guardian World', url: 'https://www.theguardian.com/world/rss' },
+      { name: 'Guardian World', url: 'https://news.google.com/rss/search?q=site:theguardian.com/world+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'AP News', url: gn('site:apnews.com when:1d') },
       { name: 'Reuters World', url: gn('site:reuters.com world when:1d') },
       { name: 'CNN World', url: gn('site:cnn.com world news when:1d') },
@@ -28,7 +28,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     us: [
       { name: 'Reuters US', url: gn('site:reuters.com US when:1d') },
       { name: 'NPR News', url: 'https://feeds.npr.org/1001/rss.xml' },
-      { name: 'PBS NewsHour', url: 'https://www.pbs.org/newshour/feeds/rss/headlines' },
+      { name: 'PBS NewsHour', url: 'https://news.google.com/rss/search?q=site:pbs.org/newshour+when:2d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'ABC News', url: 'https://feeds.abcnews.com/abcnews/topstories' },
       { name: 'CBS News', url: 'https://www.cbsnews.com/latest/rss/main' },
       { name: 'NBC News', url: 'https://feeds.nbcnews.com/nbcnews/public/news' },
@@ -39,7 +39,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     europe: [
       { name: 'France 24', url: 'https://www.france24.com/en/rss' },
-      { name: 'EuroNews', url: 'https://www.euronews.com/rss?format=xml' },
+      { name: 'EuroNews', url: 'https://news.google.com/rss/search?q=site:euronews.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Le Monde', url: 'https://www.lemonde.fr/en/rss/une.xml' },
       { name: 'DW News', url: 'https://rss.dw.com/xml/rss-en-all' },
       { name: 'Tagesschau', url: 'https://www.tagesschau.de/xml/rss2/', lang: 'de' },
@@ -51,15 +51,13 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
       { name: 'Index.hu', url: 'https://index.hu/24ora/rss', lang: 'hu' },
       { name: 'HVG', url: 'https://hvg.hu/rss', lang: 'hu' },
       { name: '444.hu', url: 'https://444.hu/feed', lang: 'hu' },
-      { name: '24.hu', url: 'https://24.hu/feed/', lang: 'hu' },
-      { name: 'Híradó', url: gnLocale('site:hirado.hu when:2d', 'hu', 'HU', 'HU:hu'), lang: 'hu' },
-      { name: 'Portfolio.hu', url: 'https://portfolio.hu/rss/all.xml', lang: 'hu' },
+      { name: '24.hu', url: 'https://24.hu/feed/', lang: 'hu' },      { name: 'Portfolio.hu', url: 'https://portfolio.hu/rss/all.xml', lang: 'hu' },
       { name: 'ATV', url: 'https://www.atv.hu/rss', lang: 'hu' },
     ],
     middleeast: [
       { name: 'BBC Middle East', url: 'https://feeds.bbci.co.uk/news/world/middle_east/rss.xml' },
       { name: 'Al Jazeera', url: 'https://www.aljazeera.com/xml/rss/all.xml' },
-      { name: 'Guardian ME', url: 'https://www.theguardian.com/world/middleeast/rss' },
+      { name: 'Guardian ME', url: 'https://news.google.com/rss/search?q=site:theguardian.com+middle+east+when:2d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Oman Observer', url: 'https://www.omanobserver.om/rssFeed/1' },
       { name: 'BBC Persian', url: 'https://feeds.bbci.co.uk/persian/rss.xml', lang: 'fa' },
       { name: 'The National', url: 'https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml' },
@@ -72,7 +70,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     ai: [
       { name: 'AI News', url: gn('(OpenAI OR Anthropic OR Google AI OR "large language model" OR ChatGPT) when:2d') },
-      { name: 'VentureBeat AI', url: 'https://venturebeat.com/category/ai/feed/' },
+      { name: 'VentureBeat AI', url: 'https://news.google.com/rss/search?q=site:venturebeat.com+AI+when:7d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
       { name: 'MIT Tech Review', url: 'https://www.technologyreview.com/topic/artificial-intelligence/feed' },
       { name: 'ArXiv AI', url: 'https://export.arxiv.org/rss/cs.AI' },
@@ -80,7 +78,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     finance: [
       { name: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
       { name: 'MarketWatch', url: gn('site:marketwatch.com markets when:1d') },
-      { name: 'Yahoo Finance', url: 'https://finance.yahoo.com/news/rssindex' },
+      { name: 'Yahoo Finance', url: 'https://news.google.com/rss/search?q=site:finance.yahoo.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Financial Times', url: 'https://www.ft.com/rss/home' },
       { name: 'Reuters Business', url: gn('site:reuters.com business markets when:1d') },
     ],
@@ -115,16 +113,14 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     africa: [
       { name: 'BBC Africa', url: 'https://feeds.bbci.co.uk/news/world/africa/rss.xml' },
-      { name: 'News24', url: 'https://feeds.news24.com/articles/news24/TopStories/rss' },
+      { name: 'News24', url: 'https://news.google.com/rss/search?q=site:news24.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Africanews', url: 'https://www.africanews.com/feed/' },
       { name: 'Jeune Afrique', url: 'https://www.jeuneafrique.com/feed/', lang: 'fr' },
       { name: 'Premium Times', url: 'https://www.premiumtimesng.com/feed' },
     ],
     latam: [
       { name: 'BBC Latin America', url: 'https://feeds.bbci.co.uk/news/world/latin_america/rss.xml' },
-      { name: 'Guardian Americas', url: 'https://www.theguardian.com/world/americas/rss' },
-      { name: 'Primicias', url: 'https://www.primicias.ec/feed/', lang: 'es' },
-      { name: 'Infobae Americas', url: 'https://www.infobae.com/arc/outboundfeeds/rss/', lang: 'es' },
+      { name: 'Guardian Americas', url: 'https://news.google.com/rss/search?q=site:theguardian.com+americas+when:3d&hl=en-US&gl=US&ceid=US:en' },      { name: 'Infobae Americas', url: 'https://www.infobae.com/arc/outboundfeeds/rss/', lang: 'es' },
       { name: 'El Universo', url: 'https://www.eluniverso.com/arc/outboundfeeds/rss/category/noticias/?outputType=xml', lang: 'es' },
       { name: 'Clarín', url: 'https://www.clarin.com/rss/lo-ultimo/', lang: 'es' },
       { name: 'InSight Crime', url: 'https://insightcrime.org/feed/' },
@@ -146,15 +142,15 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     thinktanks: [
       { name: 'Foreign Policy', url: 'https://foreignpolicy.com/feed/' },
-      { name: 'Atlantic Council', url: 'https://www.atlanticcouncil.org/feed/' },
+      { name: 'Atlantic Council', url: 'https://news.google.com/rss/search?q=site:atlanticcouncil.org+when:7d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Foreign Affairs', url: 'https://www.foreignaffairs.com/rss.xml' },
       { name: 'War on the Rocks', url: 'https://warontherocks.com/feed/' },
-      { name: 'CSIS', url: 'https://www.csis.org/rss.xml' },
+      { name: 'CSIS', url: 'https://news.google.com/rss/search?q=site:csis.org+when:7d&hl=en-US&gl=US&ceid=US:en' },
     ],
     crisis: [
-      { name: 'CrisisWatch', url: 'https://www.crisisgroup.org/rss' },
+      { name: 'CrisisWatch', url: 'https://news.google.com/rss/search?q=site:crisisgroup.org+when:30d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'IAEA', url: 'https://www.iaea.org/feeds/topnews' },
-      { name: 'WHO', url: 'https://www.who.int/rss-feeds/news-english.xml' },
+      { name: 'WHO', url: 'https://news.google.com/rss/search?q=site:who.int+when:14d&hl=en-US&gl=US&ceid=US:en' },
     ],
     layoffs: [
       { name: 'Layoffs.fyi', url: gn('tech+company+layoffs+announced when:3d') },
@@ -172,13 +168,13 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     ai: [
       { name: 'AI News', url: gn('(OpenAI OR Anthropic OR Google AI OR "large language model" OR ChatGPT) when:2d') },
-      { name: 'VentureBeat AI', url: 'https://venturebeat.com/category/ai/feed/' },
+      { name: 'VentureBeat AI', url: 'https://news.google.com/rss/search?q=site:venturebeat.com+AI+when:7d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
       { name: 'ArXiv AI', url: 'https://export.arxiv.org/rss/cs.AI' },
     ],
     startups: [
       { name: 'TechCrunch Startups', url: 'https://techcrunch.com/category/startups/feed/' },
-      { name: 'VentureBeat', url: 'https://venturebeat.com/feed/' },
+      { name: 'VentureBeat', url: 'https://news.google.com/rss/search?q=site:venturebeat.com+when:7d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Crunchbase News', url: 'https://news.crunchbase.com/feed/' },
     ],
     vcblogs: [
@@ -193,7 +189,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
       { name: 'Tech.eu', url: 'https://tech.eu/feed/' },
       { name: 'Sifted (Europe)', url: 'https://sifted.eu/feed' },
       { name: 'Tech in Asia', url: 'https://www.techinasia.com/feed' },
-      { name: 'TechCabal (Africa)', url: 'https://techcabal.com/feed/' },
+      { name: 'TechCabal (Africa)', url: 'https://news.google.com/rss/search?q=site:techcabal.com+when:7d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Inc42 (India)', url: 'https://inc42.com/feed/' },
     ],
     unicorns: [
@@ -230,7 +226,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     finance: [
       { name: 'CNBC Tech', url: 'https://www.cnbc.com/id/19854910/device/rss/rss.html' },
-      { name: 'Yahoo Finance', url: 'https://finance.yahoo.com/rss/topstories' },
+      { name: 'Yahoo Finance', url: 'https://news.google.com/rss/search?q=site:finance.yahoo.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
     ],
     dev: [
       { name: 'Dev.to', url: 'https://dev.to/feed' },
@@ -247,7 +243,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     hardware: [
       { name: "Tom's Hardware", url: 'https://www.tomshardware.com/feeds.xml' },
-      { name: 'SemiAnalysis', url: 'https://www.semianalysis.com/feed' },
+      { name: 'SemiAnalysis', url: 'https://newsletter.semianalysis.com/feed' },
       { name: 'Semiconductor News', url: gn('semiconductor OR chip OR TSMC OR NVIDIA OR Intel when:3d') },
     ],
     outages: [
@@ -259,7 +255,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
   finance: {
     markets: [
       { name: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
-      { name: 'Yahoo Finance', url: 'https://finance.yahoo.com/rss/topstories' },
+      { name: 'Yahoo Finance', url: 'https://news.google.com/rss/search?q=site:finance.yahoo.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Seeking Alpha', url: 'https://seekingalpha.com/market_currents.xml' },
     ],
     forex: [
@@ -272,31 +268,13 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
       { name: 'Oil & Gas', url: gn('(oil price OR OPEC OR "natural gas" OR pipeline OR LNG) when:2d') },
       { name: 'Gold & Metals', url: gn('("gold price" OR "silver price" OR "precious metals" OR "copper price") when:2d') },
     ],
-    crypto: [
-      { name: 'CoinDesk', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/' },
-      { name: 'Cointelegraph', url: 'https://cointelegraph.com/rss' },
-      { name: 'The Block', url: 'https://news.google.com/rss/search?q=site:theblock.co+when:1d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Decrypt', url: 'https://decrypt.co/feed' },
-      // Blockworks REMOVED in parity with src/config/feeds.ts (PR #3715
-      // review). blockworks.co/feed is Cloudflare-blocked from both Vercel
-      // edge AND Railway egress, AND Google News returns 0 items for
-      // site:blockworks.co. The Block (above) covers the same
-      // institutional-crypto territory; no coverage lost.
-      { name: 'The Defiant', url: 'https://thedefiant.io/feed' },
-      { name: 'Bitcoin Magazine', url: 'https://bitcoinmagazine.com/feed' },
-      { name: 'DL News', url: 'https://news.google.com/rss/search?q=site:dlnews.com+when:3d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'CryptoSlate', url: 'https://cryptoslate.com/feed/' },
-      { name: 'Unchained', url: 'https://unchainedcrypto.com/feed/' },
-      { name: 'DeFi News', url: 'https://news.google.com/rss/search?q=(DeFi+OR+"decentralized+finance")+when:3d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Bloomberg Crypto', url: 'https://news.google.com/rss/search?q=bloomberg+crypto+when:1d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Reuters Crypto', url: 'https://news.google.com/rss/search?q=reuters+crypto+when:1d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Wu Blockchain', url: 'https://news.google.com/rss/search?q=site:wublockchain.com+when:7d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Messari', url: 'https://news.google.com/rss/search?q=site:messari.io+when:3d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'NFT News', url: 'https://news.google.com/rss/search?q=(NFT+OR+"non-fungible")+when:3d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Stablecoin Policy', url: 'https://news.google.com/rss/search?q=(stablecoin+regulation+OR+"stablecoin+bill")+when:7d&hl=en-US&gl=US&ceid=US:en' },
-    ],
     centralbanks: [
       { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
+      { name: 'ECB Watch', url: 'https://news.google.com/rss/search?q=("European+Central+Bank"+OR+ECB+OR+Lagarde)+monetary+policy+when:3d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'BoJ Watch', url: 'https://news.google.com/rss/search?q=("Bank+of+Japan"+OR+BoJ)+monetary+policy+when:3d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'BoE Watch', url: 'https://news.google.com/rss/search?q=("Bank+of+England"+OR+BoE)+monetary+policy+when:3d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'PBoC Watch', url: 'https://news.google.com/rss/search?q=("People%27s+Bank+of+China"+OR+PBoC+OR+PBOC)+when:7d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Global Central Banks', url: 'https://news.google.com/rss/search?q=("rate+hike"+OR+"rate+cut"+OR+"interest+rate+decision")+central+bank+when:3d&hl=en-US&gl=US&ceid=US:en' },
     ],
     economic: [
       { name: 'Economic Data', url: gn('(CPI OR inflation OR GDP OR "economic data" OR "jobs report") when:2d') },
@@ -386,7 +364,7 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
       { name: 'Mining Journal', url: gn('site:mining-journal.com when:7d') },
       { name: 'Northern Miner', url: gn('site:northernminer.com when:7d') },
       { name: 'Mining Weekly', url: gn('site:miningweekly.com when:7d') },
-      { name: 'Mining Technology', url: 'https://www.mining-technology.com/feed/' },
+      { name: 'Mining Technology', url: 'https://news.google.com/rss/search?q=site:mining-technology.com+when:7d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Australian Mining', url: 'https://www.australianmining.com.au/feed/' },
       { name: 'Mine Web (SNL)', url: gn('("mining company" OR "mine production" OR "mining operations") when:2d') },
       { name: 'Resource World', url: gn('("mining project" OR "mineral exploration" OR "mine development") when:3d') },
@@ -424,13 +402,11 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     ],
     'commodity-regulation': [
       { name: 'Mining Regulation', url: gn('("mining regulation" OR "mining policy" OR "mining permit" OR "mining ban") when:7d') },
-      { name: 'ESG in Mining', url: gn('("mining ESG" OR "responsible mining" OR "mine closure" OR tailings) when:7d') },
-      { name: 'Trade & Tariffs', url: gn('("mineral tariff" OR "metals tariff" OR "critical mineral policy" OR "mining export ban") when:7d') },
-      { name: 'Indonesia Nickel Policy', url: gn('(Indonesia nickel OR "nickel export" OR "nickel ban" OR "nickel processing") when:7d') },
+      { name: 'ESG in Mining', url: gn('("mining ESG" OR "responsible mining" OR "mine closure" OR tailings) when:7d') },      { name: 'Indonesia Nickel Policy', url: gn('(Indonesia nickel OR "nickel export" OR "nickel ban" OR "nickel processing") when:7d') },
       { name: 'China Mineral Policy', url: gn('China "rare earth" OR "mineral export" OR "critical mineral" policy OR restriction when:7d') },
     ],
     markets: [
-      { name: 'Yahoo Finance Commodities', url: 'https://finance.yahoo.com/rss/topstories' },
+      { name: 'Yahoo Finance Commodities', url: 'https://news.google.com/rss/search?q=site:finance.yahoo.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'CNBC Markets', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
       { name: 'Seeking Alpha Metals', url: gn('site:seekingalpha.com (gold OR silver OR copper OR mining) when:2d') },
       { name: 'Commodity Futures', url: gn('(COMEX OR NYMEX OR "commodity futures" OR CME commodities) when:2d') },
@@ -438,36 +414,38 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
     finance: [
       { name: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
       { name: 'MarketWatch', url: gn('site:marketwatch.com markets when:1d') },
-      { name: 'Yahoo Finance', url: 'https://finance.yahoo.com/news/rssindex' },
+      { name: 'Yahoo Finance', url: 'https://news.google.com/rss/search?q=site:finance.yahoo.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
       { name: 'Financial Times', url: 'https://www.ft.com/rss/home' },
       { name: 'Reuters Business', url: gn('site:reuters.com business markets when:1d') },
     ],
   },
 
-  happy: {
-    positive: [
-      { name: 'Good News Network', url: 'https://www.goodnewsnetwork.org/feed/' },
-      { name: 'Positive.News', url: 'https://www.positive.news/feed/' },
-      { name: 'Reasons to be Cheerful', url: 'https://reasonstobecheerful.world/feed/' },
-      { name: 'Optimist Daily', url: 'https://www.optimistdaily.com/feed/' },
+  energy: {
+    'live-news': [
+      { name: 'OilPrice.com',          url: 'https://oilprice.com/rss/main' },
+      { name: 'Rigzone',               url: 'https://www.rigzone.com/news/rss/rigzone_latest.aspx' },
+      { name: 'Reuters Energy',        url: 'https://news.google.com/rss/search?q=site:reuters.com+(oil+OR+gas+OR+energy+OR+OPEC+OR+pipeline+OR+LNG)+when:1d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Bloomberg Energy',      url: 'https://news.google.com/rss/search?q=site:bloomberg.com+(oil+OR+gas+OR+energy+OR+pipeline+OR+LNG)+when:1d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'FT Energy',             url: 'https://news.google.com/rss/search?q=site:ft.com+(oil+OR+gas+OR+energy+OR+LNG+OR+OPEC)+when:1d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'IEA News',              url: 'https://news.google.com/rss/search?q=site:iea.org+(oil+OR+gas+OR+energy)+when:3d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'S&P Global Platts',     url: 'https://news.google.com/rss/search?q=site:spglobal.com+(oil+OR+gas+OR+LNG+OR+pipeline)+when:2d&hl=en-US&gl=US&ceid=US:en' },
     ],
-    science: [
-      { name: 'ScienceDaily', url: 'https://www.sciencedaily.com/rss/all.xml' },
-      { name: 'Nature News', url: 'https://feeds.nature.com/nature/rss/current' },
-      { name: 'Singularity Hub', url: 'https://singularityhub.com/feed/' },
-      { name: 'Human Progress', url: 'https://humanprogress.org/feed/' },
+    energy: [
+      { name: 'OilPrice.com',          url: 'https://oilprice.com/rss/main' },
+      { name: 'Rigzone',               url: 'https://www.rigzone.com/news/rss/rigzone_latest.aspx' },
+      { name: 'EIA Press Room',        url: 'https://news.google.com/rss/search?q=site:eia.gov+energy+oil+gas+when:14d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'OPEC & Crude',          url: 'https://news.google.com/rss/search?q=(OPEC+OR+"oil+price"+OR+"crude+oil"+OR+WTI+OR+Brent+OR+"oil+production"+OR+"oil+inventory")+when:1d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Natural Gas & LNG',     url: 'https://news.google.com/rss/search?q=("natural+gas"+OR+LNG+OR+"gas+price"+OR+"Henry+Hub"+OR+TTF+OR+JKM+OR+"LNG+cargo")+when:1d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Pipelines & Chokepoints', url: 'https://news.google.com/rss/search?q=(pipeline+OR+Druzhba+OR+"Nord+Stream"+OR+TurkStream+OR+"Strait+of+Hormuz"+OR+"Bab+el-Mandeb"+OR+"Suez+Canal"+OR+"Power+of+Siberia")+when:2d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Energy Crisis & Shortages', url: 'https://news.google.com/rss/search?q=("fuel+shortage"+OR+"gas+shortage"+OR+"diesel+shortage"+OR+"jet+fuel+shortage"+OR+"energy+crisis"+OR+rationing+OR+"petrol+shortage")+when:2d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Refinery & Disruptions', url: 'https://news.google.com/rss/search?q=(refinery+OR+"refinery+outage"+OR+"force+majeure"+OR+"pipeline+sabotage"+OR+"pipeline+attack")+when:2d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Energy Intel',          url: 'https://news.google.com/rss/search?q=(energy+commodities+OR+"energy+market"+OR+"energy+prices"+OR+"energy+security")+when:2d&hl=en-US&gl=US&ceid=US:en' },
     ],
-    nature: [
-      { name: 'Mongabay', url: 'https://news.mongabay.com/feed/' },
-      { name: 'Conservation Optimism', url: 'https://conservationoptimism.org/feed/' },
-    ],
-    inspiring: [
-      { name: 'GNN Heroes', url: 'https://www.goodnewsnetwork.org/category/news/inspiring/feed/' },
-      { name: 'GNN Health', url: 'https://www.goodnewsnetwork.org/category/news/health/feed/' },
-    ],
-    community: [
-      { name: 'Yes! Magazine', url: 'https://www.yesmagazine.org/feed' },
-      { name: 'Shareable', url: 'https://www.shareable.net/feed/' },
+    'supply-chain': [
+      { name: 'Tanker & Shipping', url: 'https://news.google.com/rss/search?q=(tanker+OR+VLCC+OR+Suezmax+OR+Aframax+OR+"oil+shipping"+OR+"LNG+carrier"+OR+"shadow+fleet")+when:2d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Strategic Chokepoints', url: 'https://news.google.com/rss/search?q=("Strait+of+Hormuz"+OR+"Strait+of+Malacca"+OR+"Bab+el-Mandeb"+OR+"Suez+Canal"+OR+"Panama+Canal"+OR+"Turkish+Straits"+OR+"Danish+Straits")+when:2d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Energy Sanctions',  url: 'https://news.google.com/rss/search?q=("oil+sanctions"+OR+"gas+sanctions"+OR+"price+cap"+OR+"energy+embargo"+OR+"LNG+sanctions")+when:3d&hl=en-US&gl=US&ceid=US:en' },
+      { name: 'Port & Terminal',   url: 'https://news.google.com/rss/search?q=("LNG+terminal"+OR+"crude+terminal"+OR+"oil+port"+OR+"Ras+Laffan"+OR+"Sabine+Pass"+OR+"Rotterdam+oil")+when:3d&hl=en-US&gl=US&ceid=US:en' },
     ],
   },
 };
@@ -479,11 +457,9 @@ export const INTEL_SOURCES: ServerFeed[] = [
   { name: 'Military Times', url: 'https://www.militarytimes.com/arc/outboundfeeds/rss/?outputType=xml' },
   { name: 'Task & Purpose', url: 'https://taskandpurpose.com/feed/' },
   { name: 'USNI News', url: 'https://news.google.com/rss/search?q=site:news.usni.org+when:3d&hl=en-US&gl=US&ceid=US:en' },
-  { name: 'gCaptain', url: 'https://gcaptain.com/feed/' },
-  { name: 'Oryx OSINT', url: 'https://www.oryxspioenkop.com/feeds/posts/default?alt=rss' },
-  { name: 'Foreign Policy', url: 'https://foreignpolicy.com/feed/' },
+  { name: 'gCaptain', url: 'https://gcaptain.com/feed/' },  { name: 'Foreign Policy', url: 'https://foreignpolicy.com/feed/' },
   { name: 'Foreign Affairs', url: 'https://www.foreignaffairs.com/rss.xml' },
-  { name: 'Atlantic Council', url: 'https://www.atlanticcouncil.org/feed/' },
+  { name: 'Atlantic Council', url: 'https://news.google.com/rss/search?q=site:atlanticcouncil.org+when:7d&hl=en-US&gl=US&ceid=US:en' },
   { name: 'Bellingcat', url: gn('site:bellingcat.com when:7d') },
   { name: 'Krebs Security', url: 'https://krebsonsecurity.com/feed/' },
   { name: 'Arms Control Assn', url: gn('site:armscontrol.org when:7d') },

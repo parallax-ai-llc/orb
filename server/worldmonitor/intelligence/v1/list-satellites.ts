@@ -5,7 +5,7 @@ import type {
   ListSatellitesResponse,
   Satellite,
 } from '../../../../src/generated/server/worldmonitor/intelligence/v1/service_server';
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const REDIS_KEY = 'intelligence:satellites:tle:v1';
 
@@ -49,7 +49,7 @@ export const listSatellites: IntelligenceServiceHandler['listSatellites'] = asyn
   _ctx: ServerContext,
   req: ListSatellitesRequest,
 ): Promise<ListSatellitesResponse> => {
-  const cached = await getCachedJson(REDIS_KEY, true);
+  const cached = await getCachedJson(REDIS_KEY);
   if (!cached || typeof cached !== 'object') {
     return { satellites: [] };
   }

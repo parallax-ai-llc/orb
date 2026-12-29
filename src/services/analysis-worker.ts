@@ -3,8 +3,7 @@
  * Provides typed async interface to the analysis Web Worker.
  */
 
-import type { NewsItem, ClusteredEvent, MarketData } from '@/types';
-import type { PredictionMarket } from '@/services/prediction';
+import type { NewsItem, ClusteredEvent } from '@/types';
 import type { CorrelationSignal } from './correlation';
 import { SOURCE_TIERS, SOURCE_TYPES, type SourceType } from '@/config/feeds';
 
@@ -212,20 +211,16 @@ class AnalysisWorkerManager {
 
   /**
    * Run correlation analysis using Web Worker.
-   * Detects signal patterns across news, markets, and predictions.
+   * Detects signal patterns across news stories.
    */
   async analyzeCorrelations(
-    clusters: ClusteredEvent[],
-    predictions: PredictionMarket[],
-    markets: MarketData[]
+    clusters: ClusteredEvent[]
   ): Promise<CorrelationSignal[]> {
     await this.waitForReady();
     return this.request<CorrelationSignal[]>(
       'correlation',
       {
         clusters,
-        predictions,
-        markets,
         sourceTypes: SOURCE_TYPES as Record<string, SourceType>,
       },
       10000,

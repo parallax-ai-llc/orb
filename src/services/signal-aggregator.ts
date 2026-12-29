@@ -5,7 +5,6 @@
  */
 
 import type {
-  InternetOutage,
   MilitaryFlight,
   MilitaryVessel,
   SocialUnrestEvent,
@@ -23,7 +22,6 @@ export type SignalType =
   | 'ais_disruption'
   | 'satellite_fire'        // NASA FIRMS thermal anomalies
   | 'radiation_anomaly'     // Radiation readings meaningfully above local baseline
-  | 'temporal_anomaly'
   | 'sanctions_pressure'      // Baseline deviation alerts
   | 'active_strike'         // Iran attack / military conflict events
 
@@ -106,31 +104,11 @@ function getCountryName(code: string): string {
 class SignalAggregator {
   private signals: GeoSignal[] = [];
   private readonly WINDOW_MS = 24 * 60 * 60 * 1000;
-  // Tracks which source event type each temporal anomaly signal came from
-  private temporalSourceMap = new WeakMap<GeoSignal, string>();
   // Tracks signals added by ingestTheaterPostures so they can be cleared on re-ingestion
   private theaterPostureSignals: GeoSignal[] = [];
 
   private clearSignalType(type: SignalType): void {
     this.signals = this.signals.filter(s => s.type !== type);
-  }
-
-  ingestOutages(outages: InternetOutage[]): void {
-    this.clearSignalType('internet_outage');
-    for (const o of outages) {
-      const code = normalizeCountryCode(o.country);
-      this.signals.push({
-        type: 'internet_outage',
-        country: code,
-        countryName: o.country,
-        lat: o.lat,
-        lon: o.lon,
-        severity: o.severity === 'total' ? 'high' : o.severity === 'major' ? 'medium' : 'low',
-        title: o.title,
-        timestamp: o.pubDate,
-      });
-    }
-    this.pruneOld();
   }
 
   ingestFlights(flights: MilitaryFlight[]): void {
@@ -292,45 +270,6 @@ class SignalAggregator {
 
 
 
-
-  /**
-   * Ingest temporal baseline anomalies.
-   * Deduplicates by message — safe to call from multiple async sources.
-   */
-  ingestTemporalAnomalies(anomalies: Array<{
-    type: string;
-    region: string;
-    currentCount: number;
-    expectedCount: number;
-    zScore: number;
-    message: string;
-    severity: 'medium' | 'high' | 'critical';
-  }>, trackedTypes?: string[]): void {
-    // Clear signals for tracked types (server tells us which types it covers)
-    const typesToClear = trackedTypes?.length
-      ? new Set(trackedTypes)
-      : new Set(anomalies.map(a => a.type));
-    this.signals = this.signals.filter(s =>
-      s.type !== 'temporal_anomaly' ||
-      !typesToClear.has(this.temporalSourceMap.get(s) || '')
-    );
-
-    for (const a of anomalies) {
-      const signal: GeoSignal = {
-        type: 'temporal_anomaly',
-        country: 'XX',
-        countryName: a.region,
-        lat: 0,
-        lon: 0,
-        severity: a.severity === 'critical' ? 'high' : a.severity === 'high' ? 'high' : 'medium',
-        title: a.message,
-        timestamp: new Date(),
-      };
-      this.signals.push(signal);
-      this.temporalSourceMap.set(signal, a.type);
-    }
-    this.pruneOld();
-  }
 
   ingestSanctionsPressure(countries: CountrySanctionsPressure[]): void {
     this.clearSignalType('sanctions_pressure');
@@ -563,7 +502,6 @@ class SignalAggregator {
           ais_disruption: 'shipping anomalies',
           satellite_fire: 'thermal anomalies',
           radiation_anomaly: 'radiation anomalies',
-          temporal_anomaly: 'baseline anomalies',
           sanctions_pressure: 'sanctions pressure',
           active_strike: 'active strikes',
         };
@@ -621,7 +559,6 @@ class SignalAggregator {
       ais_disruption: 0,
       satellite_fire: 0,
       radiation_anomaly: 0,
-      temporal_anomaly: 0,
       sanctions_pressure: 0,
       active_strike: 0,
     };

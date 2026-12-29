@@ -15,7 +15,6 @@
  */
 
 import Globe from 'globe.gl';
-import { isDesktopRuntime } from '@/services/runtime';
 import type { GlobeInstance, ConfigOptions } from 'globe.gl';
 import { INTEL_HOTSPOTS, CONFLICT_ZONES, MILITARY_BASES, NUCLEAR_FACILITIES, SPACEPORTS, ECONOMIC_CENTERS, STRATEGIC_WATERWAYS, CRITICAL_MINERALS, UNDERSEA_CABLES } from '@/config/geo';
 import { PIPELINES } from '@/config/pipelines';
@@ -23,7 +22,6 @@ import { t } from '@/services/i18n';
 import { SITE_VARIANT } from '@/config/variant';
 import { getGlobeRenderScale, resolveGlobePixelRatio, resolvePerformanceProfile, subscribeGlobeRenderScaleChange, getGlobeTexture, GLOBE_TEXTURE_URLS, subscribeGlobeTextureChange, getGlobeVisualPreset, subscribeGlobeVisualPresetChange, type GlobeRenderScale, type GlobePerformanceProfile, type GlobeVisualPreset } from '@/services/globe-render-settings';
 import { getLayersForVariant, resolveLayerLabel, bindLayerSearch, type MapVariant } from '@/config/map-layer-definitions';
-import { getSecretState } from '@/services/runtime-config';
 import { resolveTradeRouteSegments, type TradeRouteSegment } from '@/config/trade-routes';
 import { GAMMA_IRRADIATORS } from '@/config/irradiators';
 import { AI_DATA_CENTERS } from '@/config/ai-datacenters';
@@ -31,27 +29,19 @@ import { getCountryBbox, getCountriesGeoJson, getCountryAtCoordinates, getCountr
 import { escapeHtml } from '@/utils/sanitize';
 import { showLayerWarning } from '@/utils/layer-warning';
 import type { FeatureCollection, Geometry } from 'geojson';
-import type { MapLayers, Hotspot, MilitaryFlight, MilitaryVessel, MilitaryVesselCluster, NaturalEvent, InternetOutage, CyberThreat, SocialUnrestEvent, UcdpGeoEvent, MilitaryBase, GammaIrradiator, Spaceport, EconomicCenter, StrategicWaterway, CriticalMineralProject, AIDataCenter, UnderseaCable, Pipeline, CableAdvisory, RepairShip, AisDisruptionEvent, AisDensityZone, AisDisruptionType } from '@/types';
+import type { MapLayers, Hotspot, MilitaryFlight, MilitaryVessel, MilitaryVesselCluster, NaturalEvent, SocialUnrestEvent, UcdpGeoEvent, MilitaryBase, GammaIrradiator, Spaceport, EconomicCenter, StrategicWaterway, CriticalMineralProject, AIDataCenter, UnderseaCable, Pipeline, AisDisruptionEvent, AisDensityZone, AisDisruptionType } from '@/types';
 import type { Earthquake } from '@/services/earthquakes';
 import type { AirportDelayAlert } from '@/services/aviation';
 import { MapPopup } from './MapPopup';
-import type { GetChokepointStatusResponse } from '@/services/supply-chain';
 import type { MapContainerState, MapView, TimeRange } from './MapContainer';
 import type { CountryClickPayload } from './DeckGLMap';
 import type { WeatherAlert } from '@/services/weather';
-import { type IranEvent, getIranEventHexColor } from '@/services/conflict';
 import type { DisplacementFlow } from '@/services/displacement';
 import type { ClimateAnomaly } from '@/services/climate';
-import type { GpsJamHex } from '@/services/gps-interference';
 import type { SatellitePosition } from '@/services/satellites';
 import type { ImageryScene } from '@/generated/server/worldmonitor/imagery/v1/service_server';
 import { isAllowedPreviewUrl } from '@/utils/imagery-preview';
-import { getCategoryStyle } from '@/services/webcams';
-import { pinWebcam, isPinned } from '@/services/webcams/pinned-store';
-import type { WebcamEntry, WebcamCluster } from '@/generated/client/worldmonitor/webcam/v1/service_client';
-import type { TrafficAnomaly as ProtoTrafficAnomaly, DdosLocationHit } from '@/generated/client/worldmonitor/infrastructure/v1/service_client';
 import type { RadiationObservation } from '@/services/radiation';
-import type { ScenarioVisualState } from '@/config/scenario-templates';
 
 const SAT_COUNTRY_COLORS: Record<string, string> = { CN: '#ff2020', RU: '#ff8800', US: '#4488ff', EU: '#44cc44', KR: '#aa66ff', IN: '#ff66aa', TR: '#ff4466', OTHER: '#ccccff' };
 const SAT_TYPE_EMOJI: Record<string, string> = { sar: '\u{1F4E1}', optical: '\u{1F4F7}', military: '\u{1F396}', sigint: '\u{1F4FB}' };
@@ -375,7 +365,6 @@ interface ImagerySceneMarker extends BaseMarker {
 }
 interface WebcamMarkerData extends BaseMarker {
   _kind: 'webcam';
-  webcamId: string;
   title: string;
   category: string;
   country: string;
@@ -397,7 +386,7 @@ interface GlobePath {
 interface GlobePolygon {
   coords: number[][][];
   name: string;
-  _kind: 'cii' | 'conflict' | 'imageryFootprint' | 'forecastCone' | 'scenario';
+  _kind: 'cii' | 'conflict' | 'imageryFootprint' | 'forecastCone';
   level?: string;
   score?: number;
 
@@ -477,17 +466,11 @@ export class GlobeMap {
   private popup: MapPopup | null = null;
   private weatherMarkers: WeatherMarker[] = [];
   private naturalMarkers: NaturalMarker[] = [];
-  private iranMarkers: IranMarker[] = [];
-  private outageMarkers: OutageMarker[] = [];
-  private trafficAnomalyMarkers: TrafficAnomalyMarker[] = [];
-  private ddosMarkers: DdosHitMarker[] = [];
-  private cyberMarkers: CyberMarker[] = [];
   private fireMarkers: FireMarker[] = [];
   private protestMarkers: ProtestMarker[] = [];
   private ucdpMarkers: UcdpMarker[] = [];
   private displacementMarkers: DisplacementMarker[] = [];
   private climateMarkers: ClimateMarker[] = [];
-  private gpsJamMarkers: GpsJamMarker[] = [];
   private techMarkers: TechMarker[] = [];
   private conflictZoneMarkers: ConflictZoneMarker[] = [];
   private milBaseMarkers: MilBaseMarker[] = [];
@@ -504,8 +487,6 @@ export class GlobeMap {
   private notamRingMarkers: NotamRingMarker[] = [];
   private newsLocationMarkers: NewsLocationMarker[] = [];
   private flashMarkers: FlashMarker[] = [];
-  private cableAdvisoryMarkers: CableAdvisoryMarker[] = [];
-  private repairShipMarkers: RepairShipMarker[] = [];
   private aisMarkers: AisDisruptionMarker[] = [];
   private satelliteMarkers: SatelliteMarker[] = [];
   private satelliteTrailPaths: GlobePath[] = [];
@@ -513,8 +494,6 @@ export class GlobeMap {
   private stormConePolygons: GlobePolygon[] = [];
   private satelliteFootprintMarkers: SatFootprintMarker[] = [];
   private imagerySceneMarkers: ImagerySceneMarker[] = [];
-  private webcamMarkers: (WebcamMarkerData | WebcamClusterData)[] = [];
-  private webcamMarkerMode: string = localStorage.getItem('wm-webcam-marker-mode') || 'icon';
   private imageryFootprintPolygons: GlobePolygon[] = [];
   private lastImageryCenter: { lat: number; lon: number } | null = null;
   private imageryFetchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -527,7 +506,6 @@ export class GlobeMap {
   private cableDegradedIds = new Set<string>();
   private ciiScoresMap: Map<string, { score: number; level: string }> = new Map();
   private countriesGeoData: FeatureCollection<Geometry> | null = null;
-  private scenarioPolygons: GlobePolygon[] = [];
 
   // Current layers state
   private layers: MapLayers;
@@ -578,17 +556,15 @@ export class GlobeMap {
   private async initGlobe(): Promise<void> {
     if (this.destroyed) return;
 
-    const desktop = isDesktopRuntime();
+    const desktop = false;
     const initialScale = getGlobeRenderScale();
-    const initialPixelRatio = desktop
-      ? Math.min(resolveGlobePixelRatio(initialScale), 1.25)
-      : resolveGlobePixelRatio(initialScale);
+    const initialPixelRatio = resolveGlobePixelRatio(initialScale);
     const config: ConfigOptions = {
       animateIn: false,
       rendererConfig: {
         // Desktop (Tauri/WebView2) can fall back to software rendering on some machines.
         // Keep defaults conservative to avoid 1fps reports (see #930).
-        powerPreference: desktop ? 'high-performance' : 'default',
+        powerPreference: 'default',
         logarithmicDepthBuffer: !desktop,
         antialias: initialPixelRatio > 1,
       },
@@ -830,7 +806,6 @@ export class GlobeMap {
         if (d._kind === 'conflict') return GlobeMap.CONFLICT_CAP[d.intensity!] ?? GlobeMap.CONFLICT_CAP.low;
         if (d._kind === 'imageryFootprint') return 'rgba(0,0,0,0)';
         if (d._kind === 'forecastCone') return 'rgba(255,140,60,0.2)';
-        if (d._kind === 'scenario') return 'rgba(220,60,40,0.3)';
         return 'rgba(255,60,60,0.15)';
       })
       .polygonSideColor((d: GlobePolygon) => {
@@ -838,7 +813,6 @@ export class GlobeMap {
         if (d._kind === 'conflict') return GlobeMap.CONFLICT_SIDE[d.intensity!] ?? GlobeMap.CONFLICT_SIDE.low;
         if (d._kind === 'imageryFootprint') return 'rgba(0,0,0,0)';
         if (d._kind === 'forecastCone') return 'rgba(255,140,60,0.1)';
-        if (d._kind === 'scenario') return 'rgba(0,0,0,0)';
         return 'rgba(255,60,60,0.08)';
       })
       .polygonStrokeColor((d: GlobePolygon) => {
@@ -846,7 +820,6 @@ export class GlobeMap {
         if (d._kind === 'conflict') return GlobeMap.CONFLICT_STROKE[d.intensity!] ?? GlobeMap.CONFLICT_STROKE.low;
         if (d._kind === 'imageryFootprint') return '#00b4ff';
         if (d._kind === 'forecastCone') return 'rgba(255,140,60,0.5)';
-        if (d._kind === 'scenario') return 'transparent';
         return '#ff4444';
       })
       .polygonAltitude((d: GlobePolygon) => {
@@ -1036,28 +1009,6 @@ export class GlobeMap {
       const icon = typeIcons[d.category] ?? '⚠';
       el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:11px;">${icon}</div>`);
       el.title = d.title;
-    } else if (d._kind === 'iran') {
-      const sc = getIranEventHexColor(d);
-      el.innerHTML = GlobeMap.wrapHit(`
-        <div style="position:relative;width:9px;height:9px;">
-          <div style="position:absolute;inset:0;border-radius:50%;background:${sc};border:1.5px solid rgba(255,255,255,0.5);box-shadow:0 0 5px 2px ${sc}88;"></div>
-          <div style="position:absolute;inset:-4px;border-radius:50%;background:${sc}33;${this.pulseStyle('2s')}"></div>
-        </div>`);
-      el.title = d.title;
-    } else if (d._kind === 'outage') {
-      const sc = d.severity === 'total' ? '#ff2020' : d.severity === 'major' ? '#ff8800' : '#ffcc00';
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:12px;color:${sc};text-shadow:0 0 4px ${sc}88;">📡</div>`);
-      el.title = `${d.country}: ${d.title}`;
-    } else if (d._kind === 'trafficAnomaly') {
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:#ffa000;text-shadow:0 0 4px #ffa00088;font-weight:bold;">⚡</div>`);
-      el.title = `${d.type || 'Traffic Anomaly'}: ${d.locationName}`;
-    } else if (d._kind === 'ddosHit') {
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:#b400ff;text-shadow:0 0 4px #b400ff88;font-weight:bold;">⚔</div>`);
-      el.title = `DDoS: ${d.countryName} (${d.percentage.toFixed(1)}%)`;
-    } else if (d._kind === 'cyber') {
-      const sc = d.severity === 'critical' ? '#ff0044' : d.severity === 'high' ? '#ff4400' : d.severity === 'medium' ? '#ffaa00' : '#44aaff';
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:${sc};text-shadow:0 0 4px ${sc}88;font-weight:bold;">🛡</div>`);
-      el.title = `${d.type}: ${d.indicator}`;
     } else if (d._kind === 'fire') {
       const intensity = d.brightness > 400 ? '#ff2020' : d.brightness > 330 ? '#ff6600' : '#ffaa00';
       el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:${intensity};text-shadow:0 0 4px ${intensity}88;">🔥</div>`);
@@ -1085,10 +1036,6 @@ export class GlobeMap {
       const c = typeColors[d.type] ?? '#88ff88';
       el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:${c};text-shadow:0 0 4px ${c}88;">🌡</div>`);
       el.title = `${d.zone} (${d.type})`;
-    } else if (d._kind === 'gpsjam') {
-      const c = d.level === 'high' ? '#ff2020' : '#ff8800';
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:${c};text-shadow:0 0 4px ${c}88;">📡</div>`);
-      el.title = `GPS Jamming (${d.level})`;
     } else if (d._kind === 'tech') {
       el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:10px;color:#44aaff;text-shadow:0 0 4px #44aaff88;">💻</div>`);
       el.title = d.title;
@@ -1164,14 +1111,6 @@ export class GlobeMap {
     } else if (d._kind === 'notamRing') {
       el.innerHTML = `<div style="position:relative;width:20px;height:20px;display:flex;align-items:center;justify-content:center;"><div style="position:absolute;inset:-3px;border-radius:50%;border:2px solid #ff282888;${this.pulseStyle('2s')}"></div><div style="font-size:12px;color:#ff2828;text-shadow:0 0 6px #ff282888;">⚠</div></div>`;
       el.title = `NOTAM: ${d.name}`;
-    } else if (d._kind === 'cableAdvisory') {
-      const sc = d.severity === 'fault' ? '#ff2020' : '#ff8800';
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:11px;color:${sc};text-shadow:0 0 4px ${sc}88;">🔌</div>`);
-      el.title = `${d.title} (${d.severity})`;
-    } else if (d._kind === 'repairShip') {
-      const sc = d.status === 'on-station' ? '#44ff88' : '#44aaff';
-      el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:11px;color:${sc};text-shadow:0 0 4px ${sc}88;">🚢</div>`);
-      el.title = d.name;
     } else if (d._kind === 'newsLocation') {
       const tc = d.threatLevel === 'critical' ? '#ff2020'
                : d.threatLevel === 'high'     ? '#ff6600'
@@ -1199,14 +1138,6 @@ export class GlobeMap {
     } else if (d._kind === 'imageryScene') {
       el.innerHTML = GlobeMap.wrapHit(`<div style="font-size:11px;color:#00b4ff;text-shadow:0 0 4px #00b4ff88;">&#128752;</div>`);
       el.title = `${d.satellite} ${d.datetime}`;
-    } else if (d._kind === 'webcam') {
-      const style = getCategoryStyle(d.category);
-      const emoji = this.webcamMarkerMode === 'emoji' ? style.emoji : '\u{1F4F7}';
-      el.innerHTML = GlobeMap.wrapHit(`<span style="background:${style.color}33;border:1px solid ${style.color}88;border-radius:10px;padding:1px 5px;font-size:12px;">${emoji}</span>`);
-      el.title = d.title;
-    } else if (d._kind === 'webcam-cluster') {
-      el.innerHTML = GlobeMap.wrapHit(`<span style="background:#00d4ff33;border:1px solid #00d4ff88;border-radius:12px;padding:2px 7px;font-size:11px;font-weight:bold;color:#00d4ff;">${d.count}</span>`);
-      el.title = `${d.count} webcams`;
     } else if (d._kind === 'flash') {
       el.style.pointerEvents = 'none';
       el.innerHTML = `
@@ -1247,7 +1178,6 @@ export class GlobeMap {
         const y = aRect.top - cRect.top;
         this.hideTooltip();
         this.popup.show({ type: 'militaryFlight', data: flight, x, y });
-        this.popup.loadWingbitsLiveFlight(flight.hexCode);
         return;
       }
     }
@@ -1276,12 +1206,6 @@ export class GlobeMap {
         this.popup.show({ type: 'militaryVesselCluster', data: cluster, x, y });
         return;
       }
-    }
-
-    if (d._kind === 'webcam-cluster' && this.globe) {
-      const pov = this.globe.pointOfView();
-      // Fly to cluster and zoom in (reduce altitude by 60%)
-      this.globe.pointOfView({ lat: d._lat, lng: d._lng, altitude: pov.altitude * 0.4 }, 800);
     }
     if (d._kind === 'radiation' && this.popup) {
       const aRect = anchor.getBoundingClientRect();
@@ -1410,26 +1334,6 @@ export class GlobeMap {
     } else if (d._kind === 'natural') {
       html = `<span style="font-weight:bold;">${esc(d.title.slice(0, 60))}</span>` +
              `<br><span style="opacity:.7;">${esc(d.category)}</span>`;
-    } else if (d._kind === 'iran') {
-      const sc = getIranEventHexColor(d);
-      html = `<span style="color:${sc};font-weight:bold;">🎯 ${esc(d.title.slice(0, 60))}</span>` +
-             `<br><span style="opacity:.7;">${esc(d.category)}${d.location ? ' · ' + esc(d.location) : ''}</span>`;
-    } else if (d._kind === 'outage') {
-      const sc = d.severity === 'total' ? '#ff2020' : d.severity === 'major' ? '#ff8800' : '#ffcc00';
-      html = `<span style="color:${sc};font-weight:bold;">📡 ${d.severity.toUpperCase()} Outage</span>` +
-             `<br><span style="opacity:.7;">${esc(d.country)}</span>` +
-             `<br><span style="opacity:.7;white-space:normal;display:block;">${esc(d.title.slice(0, 70))}</span>`;
-    } else if (d._kind === 'trafficAnomaly') {
-      html = `<span style="color:#ffa000;font-weight:bold;">⚡ ${esc(d.type || 'Traffic Anomaly')}</span>` +
-             `<br><span style="opacity:.7;">${esc(d.locationName)}</span>`;
-    } else if (d._kind === 'ddosHit') {
-      html = `<span style="color:#b400ff;font-weight:bold;">⚔ DDoS Target: ${esc(d.countryName)}</span>` +
-             `<br><span style="opacity:.7;">${d.percentage.toFixed(1)}% of attack traffic</span>`;
-    } else if (d._kind === 'cyber') {
-      const sc = d.severity === 'critical' ? '#ff0044' : d.severity === 'high' ? '#ff4400' : '#ffaa00';
-      html = `<span style="color:${sc};font-weight:bold;">🛡 ${d.severity.toUpperCase()}</span>` +
-             `<br><span style="opacity:.7;">${esc(d.type)}</span>` +
-             `<br><span style="opacity:.5;font-size:10px;">${esc(d.indicator.slice(0, 40))}</span>`;
     } else if (d._kind === 'fire') {
       html = `<span style="color:#ff6600;font-weight:bold;">🔥 Wildfire</span>` +
              `<br><span style="opacity:.7;">${esc(d.region)}</span>` +
@@ -1453,11 +1357,6 @@ export class GlobeMap {
       html = `<span style="color:${tc};font-weight:bold;">🌡 ${esc(d.type.toUpperCase())}</span>` +
              `<br><span style="opacity:.7;">${esc(d.zone)}</span>` +
              `<br><span style="opacity:.5;">ΔT: ${d.tempDelta > 0 ? '+' : ''}${d.tempDelta.toFixed(1)}°C · ${esc(d.severity)}</span>`;
-    } else if (d._kind === 'gpsjam') {
-      const gc = d.level === 'high' ? '#ff2020' : '#ff8800';
-      html = `<span style="color:${gc};font-weight:bold;">📡 GPS Jamming</span>` +
-             `<br><span style="opacity:.7;">Level: ${esc(d.level)}</span>` +
-             `<br><span style="opacity:.5;">Avg satellites visible: ${d.npAvg.toFixed(1)}</span>`;
     } else if (d._kind === 'tech') {
       html = `<span style="color:#44aaff;font-weight:bold;">💻 ${esc(d.title.slice(0, 50))}</span>` +
              `<br><span style="opacity:.7;">${esc(d.country)}</span>` +
@@ -1521,16 +1420,6 @@ export class GlobeMap {
       html = `<span style="color:#ff2828;font-weight:bold;">⚠ NOTAM CLOSURE</span>` +
              `<br><span style="opacity:.7;">${esc(d.name)}</span>` +
              (d.reason ? `<br><span style="opacity:.5;white-space:normal;display:block;">${esc(d.reason.slice(0, 100))}</span>` : '');
-    } else if (d._kind === 'cableAdvisory') {
-      const sc = d.severity === 'fault' ? '#ff2020' : '#ff8800';
-      html = `<span style="color:${sc};font-weight:bold;">🔌 ${esc(d.severity.toUpperCase())} — ${esc(d.title.slice(0, 50))}</span>` +
-             (d.impact ? `<br><span style="opacity:.7;white-space:normal;display:block;">${esc(d.impact.slice(0, 70))}</span>` : '') +
-             (d.repairEta ? `<br><span style="opacity:.5;">ETA: ${esc(d.repairEta)}</span>` : '');
-    } else if (d._kind === 'repairShip') {
-      const sc = d.status === 'on-station' ? '#44ff88' : '#44aaff';
-      html = `<span style="color:${sc};font-weight:bold;">🚢 ${esc(d.name)}</span>` +
-             `<br><span style="opacity:.7;">${esc(d.status.replace(/-/g, ' '))}${d.operator ? ' · ' + esc(d.operator) : ''}</span>` +
-             (d.eta ? `<br><span style="opacity:.5;">ETA: ${esc(d.eta)}</span>` : '');
     } else if (d._kind === 'aisDisruption') {
       const sc = d.severity === 'high' ? '#ff2020' : d.severity === 'elevated' ? '#ff8800' : '#44aaff';
       const typeLabel = d.type === 'gap_spike' ? 'Gap Spike' : 'Chokepoint Congestion';
@@ -1571,104 +1460,12 @@ export class GlobeMap {
         const safeHref = escapeHtml(new URL(d.previewUrl!).href);
         html += `<br><img src="${safeHref}" referrerpolicy="no-referrer" style="max-width:180px;max-height:120px;margin-top:4px;border-radius:4px;" class="imagery-preview">`;
       }
-    } else if (d._kind === 'webcam') {
-      html = '';
-    } else if (d._kind === 'webcam-cluster') {
-      html = '';
     }
     el.innerHTML = `<div style="padding-right:16px;position:relative;">${closeBtn}${html}</div>`;
-    const wideKinds = new Set(['satellite', 'flightDelay', 'conflictZone', 'cableAdvisory']);
+    const wideKinds = new Set(['satellite', 'flightDelay', 'conflictZone']);
     if (wideKinds.has(d._kind)) el.style.maxWidth = '300px';
     el.querySelector('button')?.addEventListener('click', () => this.hideTooltip());
 
-    if (d._kind === 'webcam') {
-      const wrapper = el.firstElementChild!;
-      const titleSpan = document.createElement('span');
-      titleSpan.style.cssText = 'color:#00d4ff;font-weight:bold;';
-      titleSpan.textContent = `\u{1F4F7} ${d.title.slice(0, 50)}`;
-      wrapper.appendChild(titleSpan);
-
-      const metaSpan = document.createElement('span');
-      metaSpan.style.cssText = 'display:block;opacity:.7;font-size:11px;';
-      metaSpan.textContent = `${d.country} \u00B7 ${d.category}`;
-      wrapper.appendChild(metaSpan);
-
-      const previewDiv = document.createElement('div');
-      previewDiv.style.marginTop = '4px';
-      const loadingSpan = document.createElement('span');
-      loadingSpan.style.cssText = 'opacity:.5;font-size:11px;';
-      loadingSpan.textContent = 'Loading preview...';
-      previewDiv.appendChild(loadingSpan);
-      wrapper.appendChild(previewDiv);
-
-      const link = document.createElement('a');
-      link.href = `https://www.windy.com/webcams/${encodeURIComponent(d.webcamId)}`;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.style.cssText = 'display:block;color:#00d4ff;font-size:11px;text-decoration:none;';
-      link.textContent = 'Open on Windy \u2197';
-      wrapper.appendChild(link);
-
-      const attribution = document.createElement('div');
-      attribution.style.cssText = 'opacity:.4;font-size:9px;margin-top:4px;';
-      attribution.textContent = 'Powered by Windy';
-      wrapper.appendChild(attribution);
-
-      import('@/services/webcams').then(({ fetchWebcamImage }) => {
-        fetchWebcamImage(d.webcamId).then(img => {
-          if (!el.isConnected) return;
-          previewDiv.replaceChildren();
-          if (img.thumbnailUrl) {
-            const imgEl = document.createElement('img');
-            imgEl.src = img.thumbnailUrl;
-            imgEl.style.cssText = 'width:200px;border-radius:4px;margin-bottom:4px;';
-            imgEl.loading = 'lazy';
-            previewDiv.appendChild(imgEl);
-          } else {
-            const span = document.createElement('span');
-            span.style.cssText = 'opacity:.5;font-size:11px;';
-            span.textContent = 'Preview unavailable';
-            previewDiv.appendChild(span);
-          }
-          const pinBtn = document.createElement('button');
-          pinBtn.className = 'webcam-pin-btn';
-          pinBtn.style.cssText = 'display:block;margin-top:4px;';
-          if (isPinned(d.webcamId)) {
-            pinBtn.classList.add('webcam-pin-btn--pinned');
-            pinBtn.textContent = '\u{1F4CC} Pinned';
-            pinBtn.disabled = true;
-          } else {
-            pinBtn.textContent = '\u{1F4CC} Pin';
-            pinBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              pinWebcam({
-                webcamId: d.webcamId,
-                title: d.title || img.title || '',
-                lat: d._lat,
-                lng: d._lng,
-                category: d.category || 'other',
-                country: d.country || '',
-                playerUrl: img.playerUrl || '',
-              });
-              pinBtn.classList.add('webcam-pin-btn--pinned');
-              pinBtn.textContent = '\u{1F4CC} Pinned';
-              pinBtn.disabled = true;
-            });
-          }
-          wrapper.appendChild(pinBtn);
-        });
-      });
-    } else if (d._kind === 'webcam-cluster') {
-      const wrapper = el.firstElementChild!;
-      const header = document.createElement('span');
-      header.style.cssText = 'color:#00d4ff;font-weight:bold;';
-      header.textContent = `\u{1F4F7} ${d.count} webcams`;
-      wrapper.appendChild(header);
-      const loadingSpan = document.createElement('span');
-      loadingSpan.style.cssText = 'display:block;opacity:.5;font-size:10px;';
-      loadingSpan.textContent = 'Loading list...';
-      wrapper.appendChild(loadingSpan);
-    }
     el.addEventListener('mouseenter', () => {
       if (this.tooltipHideTimer) { clearTimeout(this.tooltipHideTimer); this.tooltipHideTimer = null; }
     });
@@ -1694,80 +1491,8 @@ export class GlobeMap {
 
     this.tooltipEl = el;
     if (this.tooltipHideTimer) clearTimeout(this.tooltipHideTimer);
-    const richKinds = new Set(['satellite', 'flightDelay', 'cableAdvisory', 'conflictZone', 'spaceport', 'economic', 'datacenter', 'imageryScene', 'repairShip', 'aisDisruption']);
-    const hideDelay = d._kind === 'webcam' ? 8000 : d._kind === 'webcam-cluster' ? 12000 : richKinds.has(d._kind) ? 6000 : 3500;
-    this.tooltipHideTimer = setTimeout(() => this.hideTooltip(), hideDelay);
-
-    if (d._kind === 'webcam-cluster') {
-      const tooltipEl = el;
-      const alt = this.globe?.pointOfView()?.altitude ?? 2.0;
-      const approxZoom = alt >= 2.0 ? 2 : alt >= 1.0 ? 4 : alt >= 0.5 ? 6 : 8;
-      import('@/services/webcams').then(({ fetchWebcams, getClusterCellSize }) => {
-        const margin = Math.max(0.5, getClusterCellSize(approxZoom));
-        fetchWebcams(10, {
-          w: d._lng - margin, s: d._lat - margin,
-          e: d._lng + margin, n: d._lat + margin,
-        }).then(result => {
-          if (!tooltipEl.isConnected) return;
-          const webcams = result.webcams.slice(0, 20);
-
-          const wrapper = document.createElement('div');
-          wrapper.style.cssText = 'padding-right:16px;position:relative;';
-
-          const closeBtn2 = document.createElement('button');
-          closeBtn2.style.cssText = 'position:absolute;top:4px;right:4px;background:none;border:none;color:#888;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;';
-          closeBtn2.setAttribute('aria-label', 'Close');
-          closeBtn2.textContent = '\u00D7';
-          closeBtn2.addEventListener('click', () => this.hideTooltip());
-          wrapper.appendChild(closeBtn2);
-
-          const headerSpan = document.createElement('span');
-          headerSpan.style.cssText = 'color:#00d4ff;font-weight:bold;';
-          headerSpan.textContent = `\u{1F4F7} ${webcams.length} webcams`;
-          wrapper.appendChild(headerSpan);
-
-          const listDiv = document.createElement('div');
-          listDiv.style.cssText = 'max-height:180px;overflow-y:auto;margin-top:4px;';
-
-          for (const webcam of webcams) {
-            const item = document.createElement('div');
-            item.style.cssText = 'padding:2px 0;cursor:pointer;color:#aaa;border-bottom:1px solid rgba(255,255,255,0.08);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = webcam.title || webcam.category || 'Webcam';
-            item.appendChild(nameSpan);
-
-            if (webcam.country) {
-              const countrySpan = document.createElement('span');
-              countrySpan.style.cssText = 'float:right;opacity:0.4;font-size:10px;margin-left:6px;';
-              countrySpan.textContent = webcam.country;
-              item.appendChild(countrySpan);
-            }
-
-            item.addEventListener('mouseenter', () => { item.style.color = '#00d4ff'; });
-            item.addEventListener('mouseleave', () => { item.style.color = '#aaa'; });
-            item.addEventListener('click', (e) => {
-              e.stopPropagation();
-              const cr = this.container.getBoundingClientRect();
-              const me = e as MouseEvent;
-              const phantom = document.createElement('div');
-              phantom.style.cssText = `position:absolute;left:${me.clientX - cr.left}px;top:${me.clientY - cr.top}px;width:1px;height:1px;pointer-events:none;`;
-              this.container.appendChild(phantom);
-              this.showMarkerTooltip({
-                _kind: 'webcam', _lat: webcam.lat, _lng: webcam.lng,
-                webcamId: webcam.webcamId, title: webcam.title,
-                category: webcam.category, country: webcam.country,
-              } as GlobeMarker, phantom);
-              phantom.remove();
-            });
-            listDiv.appendChild(item);
-          }
-
-          wrapper.appendChild(listDiv);
-          tooltipEl.replaceChildren(wrapper);
-        });
-      });
-    }
+    const richKinds = new Set<string>(['satellite', 'flightDelay', 'conflictZone', 'spaceport', 'economic', 'datacenter', 'imageryScene', 'aisDisruption']);
+    this.tooltipHideTimer = setTimeout(() => this.hideTooltip(), richKinds.has(d._kind) ? 6000 : 3500);
   }
 
   private hideTooltip(): void {
@@ -1816,12 +1541,10 @@ export class GlobeMap {
 
   private createLayerToggles(): void {
     const layerDefs = getLayersForVariant((SITE_VARIANT || 'full') as MapVariant, 'globe');
-    const _wmKey = getSecretState('WORLDMONITOR_API_KEY').present;
     const layers = layerDefs.map(def => ({
       key: def.key,
       label: resolveLayerLabel(def, t),
       icon: def.icon,
-      premium: def.premium,
     }));
 
     const el = document.createElement('div');
@@ -1835,16 +1558,12 @@ export class GlobeMap {
       </div>
       <input type="text" class="layer-search" placeholder="${t('components.deckgl.layerSearch')}" autocomplete="off" spellcheck="false" />
       <div class="toggle-list" style="max-height:32vh;overflow-y:auto;scrollbar-width:thin;">
-        ${layers.map(({ key, label, icon, premium }) => {
-          const isLocked = premium === 'locked' && !_wmKey;
-          const isEnhanced = premium === 'enhanced' && !_wmKey;
-          return `
-          <label class="layer-toggle${isLocked ? ' layer-toggle-locked' : ''}" data-layer="${key}">
-            <input type="checkbox" ${this.layers[key] ? 'checked' : ''}${isLocked ? ' disabled' : ''}>
+        ${layers.map(({ key, label, icon }) => `
+          <label class="layer-toggle" data-layer="${key}">
+            <input type="checkbox" ${this.layers[key] ? 'checked' : ''}>
             <span class="toggle-icon">${icon}</span>
-            <span class="toggle-label">${label}${isLocked ? ' \uD83D\uDD12' : ''}${isEnhanced ? ' <span class="layer-pro-badge">PRO</span>' : ''}</span>
-          </label>`;
-        }).join('')}
+            <span class="toggle-label">${label}</span>
+          </label>`).join('')}
       </div>`;
     this.container.appendChild(el);
 
@@ -1870,43 +1589,9 @@ export class GlobeMap {
           this.flushLayerChannels(layer);
           this.onLayerChangeCb?.(layer, checked, 'user');
           this.enforceLayerLimit();
-          // Show/hide webcam marker-mode sub-row when webcam layer is toggled
-          if (layer === 'webcams') {
-            const modeRow = el.querySelector('.webcam-mode-row') as HTMLElement | null;
-            if (modeRow) modeRow.style.display = checked ? '' : 'none';
-          }
         }
       });
     });
-
-    // ── Webcam marker-mode sub-toggle ────────────────────────────────────────
-    const webcamToggleEl = el.querySelector('.layer-toggle[data-layer="webcams"]') as HTMLElement | null;
-    if (webcamToggleEl) {
-      const modeRow = document.createElement('div');
-      modeRow.className = 'webcam-mode-row';
-      modeRow.style.cssText = 'display:none;padding:2px 6px 4px 24px;font-size:10px;color:#aaa;';
-      const currentMode = (): string => localStorage.getItem('wm-webcam-marker-mode') || 'icon';
-      const renderModeLabel = (): string => currentMode() === 'emoji' ? '&#128247; icon mode' : '&#128512; emoji mode';
-      const modeBtn = document.createElement('button');
-      modeBtn.style.cssText = 'background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);color:#00d4ff;font-size:10px;padding:1px 6px;border-radius:3px;cursor:pointer;margin-left:2px;';
-      modeBtn.title = 'Toggle webcam marker style';
-      modeBtn.innerHTML = renderModeLabel();
-      modeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const next = currentMode() === 'icon' ? 'emoji' : 'icon';
-        localStorage.setItem('wm-webcam-marker-mode', next);
-        this.webcamMarkerMode = next;
-        modeBtn.innerHTML = renderModeLabel();
-        this.flushMarkers();
-      });
-      const modeLabel = document.createElement('span');
-      modeLabel.textContent = 'Marker: ';
-      modeRow.appendChild(modeLabel);
-      modeRow.appendChild(modeBtn);
-      webcamToggleEl.insertAdjacentElement('afterend', modeRow);
-      // Show immediately if webcam layer is already enabled
-      if (this.layers.webcams) modeRow.style.display = '';
-    }
 
     this.enforceLayerLimit();
 
@@ -1985,19 +1670,11 @@ export class GlobeMap {
       markers.push(...this.notamRingMarkers);
     }
     if (this.layers.ais) markers.push(...this.aisMarkers);
-    if (this.layers.iranAttacks) markers.push(...this.iranMarkers);
-    if (this.layers.outages) {
-      markers.push(...this.outageMarkers);
-      markers.push(...this.trafficAnomalyMarkers);
-      markers.push(...this.ddosMarkers);
-    }
-    if (this.layers.cyberThreats) markers.push(...this.cyberMarkers);
     if (this.layers.fires) markers.push(...this.fireMarkers);
     if (this.layers.protests) markers.push(...this.protestMarkers);
     if (this.layers.ucdpEvents) markers.push(...this.ucdpMarkers);
     if (this.layers.displacement) markers.push(...this.displacementMarkers);
     if (this.layers.climate) markers.push(...this.climateMarkers);
-    if (this.layers.gpsJamming) markers.push(...this.gpsJamMarkers);
     if (this.layers.satellites) {
       markers.push(...this.satelliteMarkers);
       markers.push(...this.satelliteFootprintMarkers);
@@ -2005,10 +1682,7 @@ export class GlobeMap {
     }
     if (this.layers.techEvents) markers.push(...this.techMarkers);
     if (this.layers.cables) {
-      markers.push(...this.cableAdvisoryMarkers);
-      markers.push(...this.repairShipMarkers);
     }
-    if (this.layers.webcams) markers.push(...this.webcamMarkers);
     markers.push(...this.newsLocationMarkers);
     markers.push(...this.flashMarkers);
 
@@ -2115,31 +1789,7 @@ export class GlobeMap {
       polys.push(...this.stormConePolygons);
     }
 
-    if (this.scenarioPolygons.length) {
-      polys.push(...this.scenarioPolygons);
-    }
-
     (this.globe as any).polygonsData(polys);
-  }
-
-  // ─── Public data setters ──────────────────────────────────────────────────
-
-  public setScenarioState(state: ScenarioVisualState | null): void {
-    this.scenarioPolygons = [];
-    if (state?.affectedIso2s?.length && this.countriesGeoData) {
-      const affected = new Set(state.affectedIso2s);
-      for (const feat of this.countriesGeoData.features) {
-        const code = feat.properties?.['ISO3166-1-Alpha-2'] as string | undefined;
-        if (!code || !affected.has(code)) continue;
-        const geom = feat.geometry;
-        if (!geom) continue;
-        const rings = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
-        for (const ring of rings) {
-          this.scenarioPolygons.push({ coords: ring as number[][][], name: code, _kind: 'scenario' });
-        }
-      }
-    }
-    this.flushPolygons();
   }
 
   public setCIIScores(scores: Array<{ code: string; score: number; level: string }>): void {
@@ -2512,7 +2162,6 @@ export class GlobeMap {
     ['satellites',        { markers: true,  arcs: false, paths: true,  polygons: true }],
 
     ['natural',           { markers: true,  arcs: false, paths: true,  polygons: true }],
-    ['webcams',           { markers: true,  arcs: false, paths: false, polygons: false }],
   ]);
 
   private flushLayerChannels(layer: keyof MapLayers): void {
@@ -2904,47 +2553,6 @@ export class GlobeMap {
     } catch { /* imagery is best-effort */ }
   }
 
-  public setOutages(outages: InternetOutage[]): void {
-    this.outageMarkers = (outages ?? []).filter(o => o.lat != null && o.lon != null).map(o => ({
-      _kind: 'outage' as const,
-      _lat: o.lat,
-      _lng: o.lon,
-      id: o.id,
-      title: o.title ?? '',
-      severity: o.severity ?? 'partial',
-      country: o.country ?? '',
-    }));
-    this.flushMarkers();
-  }
-
-  public setTrafficAnomalies(anomalies: ProtoTrafficAnomaly[]): void {
-    this.trafficAnomalyMarkers = (anomalies ?? [])
-      .filter(a => a.latitude !== 0 || a.longitude !== 0)
-      .map(a => ({
-        _kind: 'trafficAnomaly' as const,
-        _lat: a.latitude,
-        _lng: a.longitude,
-        id: a.uuid || `ta-${a.locationCode}-${a.startDate}`,
-        type: a.type || '',
-        locationName: a.locationName || '',
-      }));
-    this.flushMarkers();
-  }
-
-  public setDdosLocations(hits: DdosLocationHit[]): void {
-    this.ddosMarkers = (hits ?? [])
-      .filter(h => h.latitude !== 0 || h.longitude !== 0)
-      .map(h => ({
-        _kind: 'ddosHit' as const,
-        _lat: h.latitude,
-        _lng: h.longitude,
-        id: `ddos-${h.countryCode}`,
-        countryName: h.countryName || '',
-        percentage: h.percentage || 0,
-      }));
-    this.flushMarkers();
-  }
-
   public setAisData(disruptions: AisDisruptionEvent[], _density: AisDensityZone[]): void {
     // AisDensityZone requires a heatmap layer — render disruption events only
     this.aisMarkers = (disruptions ?? [])
@@ -2961,38 +2569,6 @@ export class GlobeMap {
       }));
     this.flushMarkers();
   }
-  public setCableActivity(advisories: CableAdvisory[], repairShips: RepairShip[]): void {
-    this.cableAdvisoryMarkers = (advisories ?? [])
-      .filter(a => a.lat != null && a.lon != null)
-      .map(a => ({
-        _kind: 'cableAdvisory' as const,
-        _lat: a.lat,
-        _lng: a.lon,
-        id: a.id,
-        cableId: a.cableId,
-        title: a.title ?? '',
-        severity: a.severity,
-        impact: a.impact ?? '',
-        repairEta: a.repairEta ?? '',
-      }));
-    this.repairShipMarkers = (repairShips ?? [])
-      .filter(r => r.lat != null && r.lon != null)
-      .map(r => ({
-        _kind: 'repairShip' as const,
-        _lat: r.lat,
-        _lng: r.lon,
-        id: r.id,
-        name: r.name ?? '',
-        status: r.status,
-        eta: r.eta ?? '',
-        operator: r.operator ?? '',
-      }));
-    this.cableFaultIds    = new Set((advisories ?? []).filter(a => a.severity === 'fault').map(a => a.cableId));
-    this.cableDegradedIds = new Set((advisories ?? []).filter(a => a.severity === 'degraded').map(a => a.cableId));
-    this.flushMarkers();
-    this.flushPaths();
-  }
-  public setCableHealth(_m: any): void {}
   public setProtests(events: SocialUnrestEvent[]): void {
     this.protestMarkers = (events ?? []).filter(e => e.lat != null && e.lon != null).map(e => ({
       _kind: 'protest' as const,
@@ -3046,40 +2622,6 @@ export class GlobeMap {
       }));
     this.flushMarkers();
   }
-  public setPositiveEvents(_events: any[]): void {}
-  public setKindnessData(_points: any[]): void {}
-  public setChokepointData(data: GetChokepointStatusResponse | null): void {
-    this.popup?.setChokepointData(data);
-  }
-
-  public setHappinessScores(_data: any): void {}
-  public setSpeciesRecoveryZones(_zones: any[]): void {}
-  public setRenewableInstallations(_installations: any[]): void {}
-  public setCyberThreats(threats: CyberThreat[]): void {
-    this.cyberMarkers = (threats ?? []).filter(t => t.lat != null && t.lon != null).map(t => ({
-      _kind: 'cyber' as const,
-      _lat: t.lat,
-      _lng: t.lon,
-      id: t.id,
-      indicator: t.indicator ?? '',
-      severity: t.severity ?? 'low',
-      type: t.type ?? 'malware_host',
-    }));
-    this.flushMarkers();
-  }
-  public setIranEvents(events: IranEvent[]): void {
-    this.iranMarkers = (events ?? []).filter(e => e.latitude != null && e.longitude != null).map(e => ({
-      _kind: 'iran' as const,
-      _lat: e.latitude,
-      _lng: e.longitude,
-      id: e.id,
-      title: e.title ?? '',
-      category: e.category ?? '',
-      severity: e.severity ?? 'moderate',
-      location: e.locationName ?? '',
-    }));
-    this.flushMarkers();
-  }
   public setFires(fires: Array<{ lat: number; lon: number; brightness: number; region: string; [key: string]: any }>): void {
     this.fireMarkers = (fires ?? []).filter(f => f.lat != null && f.lon != null).map(f => ({
       _kind: 'fire' as const,
@@ -3089,15 +2631,6 @@ export class GlobeMap {
       region: f.region ?? '',
       brightness: f.brightness ?? 330,
     }));
-    this.flushMarkers();
-  }
-  public setWebcams(markers: Array<WebcamEntry | WebcamCluster>): void {
-    this.webcamMarkers = markers.map(m => {
-      if ('count' in m) {
-        return { _kind: 'webcam-cluster' as const, _lat: m.lat, _lng: m.lng, count: m.count, categories: m.categories || [] };
-      }
-      return { _kind: 'webcam' as const, _lat: m.lat, _lng: m.lng, webcamId: m.webcamId, title: m.title, category: m.category || 'other', country: m.country || '' };
-    });
     this.flushMarkers();
   }
   public setUcdpEvents(events: UcdpGeoEvent[]): void {
@@ -3137,17 +2670,6 @@ export class GlobeMap {
       type: a.type ?? 'mixed',
       severity: a.severity ?? 'normal',
       tempDelta: a.tempDelta ?? 0,
-    }));
-    this.flushMarkers();
-  }
-  public setGpsJamming(hexes: GpsJamHex[]): void {
-    this.gpsJamMarkers = (hexes ?? []).filter(h => h.lat != null && h.lon != null).map(h => ({
-      _kind: 'gpsjam' as const,
-      _lat: h.lat,
-      _lng: h.lon,
-      id: h.h3,
-      level: h.level,
-      npAvg: h.npAvg ?? 0,
     }));
     this.flushMarkers();
   }
@@ -3433,10 +2955,7 @@ export class GlobeMap {
   private applyRenderQuality(scale?: GlobeRenderScale, width?: number, height?: number): void {
     if (!this.globe) return;
     try {
-      const desktop = isDesktopRuntime();
-      const pr = desktop
-        ? Math.min(resolveGlobePixelRatio(scale ?? getGlobeRenderScale()), 1.25)
-        : resolveGlobePixelRatio(scale ?? getGlobeRenderScale());
+      const pr = resolveGlobePixelRatio(scale ?? getGlobeRenderScale());
       const renderer = this.globe.renderer();
       renderer.setPixelRatio(pr);
       const w = (width ?? this.container.clientWidth) || window.innerWidth;

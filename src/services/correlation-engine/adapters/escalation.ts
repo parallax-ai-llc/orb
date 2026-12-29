@@ -6,7 +6,6 @@ import { matchCountryNamesInText, getCountryAtCoordinates, nameToCountryCode, ge
 // v1 weights: displacement and cii_delta deferred — renormalized to sum to 1.0.
 const WEIGHTS: Record<string, number> = {
   conflict_event: 0.45,
-  escalation_outage: 0.25,
   news_severity: 0.30,
 };
 
@@ -67,32 +66,6 @@ export const escalationAdapter: DomainAdapter = {
         timestamp: p.time?.getTime?.() ?? now,
         label: `${p.eventType}: ${p.title}`,
         rawData: p,
-      });
-    }
-
-    // Internet outages — skip 0/0 sentinel coordinates
-    const outages = cache.outages ?? [];
-    for (const o of outages) {
-      const age = now - (o.pubDate?.getTime?.() ?? now);
-      if (age > windowMs) continue;
-      if (o.lat != null && o.lon != null && o.lat === 0 && o.lon === 0) continue;
-
-      const normalizedCountry = normalizeToCode(o.country, o.lat, o.lon);
-      if (!normalizedCountry) continue;
-
-      const severityMap: Record<string, number> = { total: 90, major: 70, partial: 40 };
-      const severity = severityMap[o.severity] ?? 30;
-
-      signals.push({
-        type: 'escalation_outage',
-        source: 'signal-aggregator',
-        severity,
-        lat: o.lat,
-        lon: o.lon,
-        country: normalizedCountry,
-        timestamp: o.pubDate?.getTime?.() ?? now,
-        label: `${o.severity} outage: ${o.title}`,
-        rawData: o,
       });
     }
 

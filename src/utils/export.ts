@@ -1,7 +1,5 @@
-import type { NewsItem, ClusteredEvent, MarketData, CyberThreat, Monitor } from '@/types';
-import type { PredictionMarket } from '@/services/prediction';
+import type { NewsItem, ClusteredEvent, Monitor } from '@/types';
 import type { IntelligenceCache } from '@/app/app-context';
-import type { GpsJamData } from '@/services/gps-interference';
 import type { ConvergenceCard } from '@/services/correlation-engine';
 import { t } from '@/services/i18n';
 
@@ -18,11 +16,7 @@ export interface ExportData {
   news?: NewsItem[];
   newsClusters?: ClusteredEvent[];
   newsByCategory?: Record<string, NewsItem[]>;
-  markets?: MarketData[];
-  predictions?: PredictionMarket[];
   intelligence?: IntelligenceCache;
-  cyberThreats?: CyberThreat[];
-  gpsJamming?: GpsJamData;
   convergenceCards?: Omit<ConvergenceCard, 'assessment'>[];
   monitors?: Monitor[];
 }
@@ -56,16 +50,16 @@ function sanitizeData(data: ExportData): ExportData {
   };
 }
 
-export function exportToJSON(data: ExportData, filename = 'worldmonitor-export'): void {
+export function exportToJSON(data: ExportData, filename = 'orb-export'): void {
   const jsonStr = JSON.stringify(sanitizeData(data), null, 2);
   downloadFile(jsonStr, `${filename}.json`, 'application/json');
 }
 
-export function exportToCSV(data: ExportData, filename = 'worldmonitor-export'): void {
+export function exportToCSV(data: ExportData, filename = 'orb-export'): void {
   const clean = sanitizeData(data);
   const lines: string[] = [];
 
-  lines.push(`# WorldMonitor Export — ${new Date(clean.timestamp).toISOString()}`);
+  lines.push(`# Orb Export — ${new Date(clean.timestamp).toISOString()}`);
   lines.push('# Note: CSV is a structured summary. Use JSON export for full fidelity.');
   if (clean.meta?.note) lines.push(`# ${clean.meta.note}`);
   lines.push('');
@@ -89,24 +83,6 @@ export function exportToCSV(data: ExportData, filename = 'worldmonitor-export'):
     lines.push('');
   }
 
-  if (clean.markets && clean.markets.length > 0) {
-    lines.push('=== MARKETS ===');
-    lines.push('Symbol,Name,Price,Change');
-    clean.markets.forEach(m => {
-      lines.push(csvRow([m.symbol, m.name, String(m.price ?? ''), String(m.change ?? '')]));
-    });
-    lines.push('');
-  }
-
-  if (clean.predictions && clean.predictions.length > 0) {
-    lines.push('=== PREDICTIONS ===');
-    lines.push('Title,Yes Price,Volume');
-    clean.predictions.forEach(p => {
-      lines.push(csvRow([p.title, String(p.yesPrice), String(p.volume ?? '')]));
-    });
-    lines.push('');
-  }
-
   const intel = clean.intelligence;
   if (intel) {
     if (intel.protests?.events && intel.protests.events.length > 0) {
@@ -123,15 +99,6 @@ export function exportToCSV(data: ExportData, filename = 'worldmonitor-export'):
       lines.push('Place,Magnitude,DepthKm,OccurredAt,URL');
       intel.earthquakes.forEach(e => {
         lines.push(csvRow([e.place, String(e.magnitude), String(e.depthKm), new Date(e.occurredAt * 1000).toISOString(), e.sourceUrl]));
-      });
-      lines.push('');
-    }
-
-    if (intel.outages && intel.outages.length > 0) {
-      lines.push('=== INTERNET OUTAGES ===');
-      lines.push('Title,Country,Severity,PubDate,Link');
-      intel.outages.forEach(o => {
-        lines.push(csvRow([o.title, o.country, o.severity, o.pubDate.toISOString(), o.link]));
       });
       lines.push('');
     }
@@ -160,22 +127,6 @@ export function exportToCSV(data: ExportData, filename = 'worldmonitor-export'):
       intel.military.vessels.forEach(v => {
         lines.push(csvRow([v.name, v.mmsi, v.operatorCountry, v.vesselType, String(v.lat), String(v.lon)]));
       });
-      lines.push('');
-    }
-
-    if (intel.iranEvents && intel.iranEvents.length > 0) {
-      lines.push('=== IRAN EVENTS ===');
-      lines.push('Title,Category,Location,Severity,Timestamp');
-      intel.iranEvents.forEach(e => {
-        lines.push(csvRow([e.title, e.category, e.locationName, e.severity, e.timestamp]));
-      });
-      lines.push('');
-    }
-
-    if (intel.orefAlerts) {
-      lines.push('=== OREF ALERTS ===');
-      lines.push('ActiveAlerts,History24h');
-      lines.push(csvRow([String(intel.orefAlerts.alertCount), String(intel.orefAlerts.historyCount24h)]));
       lines.push('');
     }
 
@@ -215,44 +166,11 @@ export function exportToCSV(data: ExportData, filename = 'worldmonitor-export'):
       lines.push('');
     }
 
-    if (intel.thermalEscalation) {
-      lines.push('=== THERMAL ESCALATION ===');
-      lines.push('# See JSON export for full thermal data');
-      lines.push(`ClusterCount,${intel.thermalEscalation.summary.clusterCount}`);
-      lines.push(`ElevatedCount,${intel.thermalEscalation.summary.elevatedCount}`);
-      lines.push('');
-    }
-
-    if (intel.usniFleet) {
-      lines.push('=== USNI FLEET ===');
-      lines.push('# See JSON export for full fleet data');
-      lines.push(`Vessels,${intel.usniFleet.vessels?.length ?? 0}`);
-      lines.push('');
-    }
-
     if (intel.aircraftPositions && intel.aircraftPositions.length > 0) {
       lines.push('=== AIRCRAFT POSITIONS ===');
       lines.push(`# ${intel.aircraftPositions.length} positions — see JSON for full data`);
       lines.push('');
     }
-  }
-
-  if (clean.cyberThreats && clean.cyberThreats.length > 0) {
-    lines.push('=== CYBER THREATS ===');
-    lines.push('Indicator,Type,Severity,Country,Source,FirstSeen');
-    clean.cyberThreats.forEach(c => {
-      lines.push(csvRow([c.indicator, c.indicatorType, String(c.severity), c.country ?? '', c.source, c.firstSeen ?? '']));
-    });
-    lines.push('');
-  }
-
-  if (clean.gpsJamming) {
-    lines.push('=== GPS JAMMING ===');
-    lines.push('FetchedAt,TotalHexes,HighCount,MediumCount');
-    const s = clean.gpsJamming.stats;
-    lines.push(csvRow([clean.gpsJamming.fetchedAt, String(s.totalHexes), String(s.highCount), String(s.mediumCount)]));
-    lines.push('# Per-hex data available in JSON export');
-    lines.push('');
   }
 
   if (clean.convergenceCards && clean.convergenceCards.length > 0) {
@@ -274,63 +192,6 @@ export function exportToCSV(data: ExportData, filename = 'worldmonitor-export'):
   }
 
   downloadFile(lines.join('\n'), `${filename}.csv`, 'text/csv');
-}
-
-export interface CountryBriefExport {
-  country: string;
-  code: string;
-  score?: number;
-  level?: string;
-  trend?: string;
-  components?: { unrest: number; conflict: number; security: number; information: number };
-  signals?: Record<string, number | string | null>;
-  brief?: string;
-  headlines?: Array<{ title: string; source: string; link: string; pubDate?: string }>;
-  generatedAt: string;
-}
-
-export function exportCountryBriefJSON(data: CountryBriefExport): void {
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  downloadFile(JSON.stringify(data, null, 2), `country-brief-${data.code}-${timestamp}.json`, 'application/json');
-}
-
-export function exportCountryBriefCSV(data: CountryBriefExport): void {
-  const lines: string[] = [];
-  lines.push(`Country Brief: ${data.country} (${data.code})`);
-  lines.push(`Generated: ${data.generatedAt}`);
-  lines.push('');
-  if (data.score != null) {
-    lines.push(`Score,${data.score}`);
-    lines.push(`Level,${data.level || ''}`);
-    lines.push(`Trend,${data.trend || ''}`);
-  }
-  if (data.components) {
-    lines.push('');
-    lines.push('Component,Value');
-    lines.push(`Unrest,${data.components.unrest}`);
-    lines.push(`Conflict,${data.components.conflict}`);
-    lines.push(`Security,${data.components.security}`);
-    lines.push(`Information,${data.components.information}`);
-  }
-  if (data.signals) {
-    lines.push('');
-    lines.push('Signal,Count');
-    for (const [k, v] of Object.entries(data.signals)) {
-      lines.push(csvRow([k, String(v)]));
-    }
-  }
-  if (data.headlines && data.headlines.length > 0) {
-    lines.push('');
-    lines.push('Title,Source,Link,Published');
-    data.headlines.forEach(h => lines.push(csvRow([h.title, h.source, h.link, h.pubDate || ''])));
-  }
-  if (data.brief) {
-    lines.push('');
-    lines.push('Intelligence Brief');
-    lines.push(`"${data.brief.replace(/"/g, '""')}"`);
-  }
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  downloadFile(lines.join('\n'), `country-brief-${data.code}-${timestamp}.csv`, 'text/csv');
 }
 
 function csvRow(values: string[]): string {

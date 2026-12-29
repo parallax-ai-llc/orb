@@ -4,7 +4,7 @@ import type {
   ListSecurityAdvisoriesResponse,
 } from '../../../../src/generated/server/worldmonitor/intelligence/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const ADVISORY_KEY = 'intelligence:advisories:v1';
 
@@ -13,7 +13,7 @@ export async function listSecurityAdvisories(
   _req: ListSecurityAdvisoriesRequest,
 ): Promise<ListSecurityAdvisoriesResponse> {
   try {
-    const data = (await getCachedJson(ADVISORY_KEY, true)) as {
+    const data = (await getCachedJson(ADVISORY_KEY)) as {
       advisories: Array<{ title: string; link: string; pubDate: string; source: string; sourceCountry: string; level: string; country: string }>;
       byCountry: Record<string, string>;
     } | null;

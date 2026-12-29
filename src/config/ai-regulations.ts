@@ -443,21 +443,6 @@ export const COUNTRY_REGULATION_PROFILES: CountryRegulationProfile[] = [
   },
 ];
 
-// Helper function to get regulation by ID
-export function getRegulationById(id: string): AIRegulation | undefined {
-  return AI_REGULATIONS.find(reg => reg.id === id);
-}
-
-// Helper function to get country profile
-export function getCountryProfile(countryCode: string): CountryRegulationProfile | undefined {
-  return COUNTRY_REGULATION_PROFILES.find(profile => profile.countryCode === countryCode);
-}
-
-// Helper function to get regulations by country
-export function getRegulationsByCountry(country: string): AIRegulation[] {
-  return AI_REGULATIONS.filter(reg => reg.country === country);
-}
-
 // Helper function to get upcoming compliance deadlines (next 12 months)
 export function getUpcomingDeadlines(): AIRegulation[] {
   const now = new Date();

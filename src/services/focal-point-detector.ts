@@ -21,7 +21,6 @@ const SIGNAL_TYPE_LABELS: Record<SignalType, string> = {
   ais_disruption: 'shipping disruption',
   satellite_fire: 'satellite fires',
   radiation_anomaly: 'radiation anomalies',
-  temporal_anomaly: 'anomaly detection',
   sanctions_pressure: 'sanctions pressure',
   active_strike: 'active strikes',
 };
@@ -34,7 +33,6 @@ const SIGNAL_TYPE_ICONS: Record<SignalType, string> = {
   ais_disruption: '🚢',
   satellite_fire: '🔥',
   radiation_anomaly: '☢️',
-  temporal_anomaly: '📊',
   sanctions_pressure: '🚫',
   active_strike: '💥',
 };

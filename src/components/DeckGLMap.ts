@@ -3,6 +3,7 @@
  * Uses deck.gl for high-performance rendering of large datasets
  * Mobile devices gracefully degrade to the D3/SVG-based Map component
  */
+import type { PanArticle } from '@/services/pan';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Layer, LayersList, PickingInfo } from '@deck.gl/core';
 import { GeoJsonLayer, ScatterplotLayer, PathLayer, IconLayer, TextLayer, PolygonLayer } from '@deck.gl/layers';
@@ -14,13 +15,10 @@ import type {
   MapLayers,
   Hotspot,
   NewsItem,
-  InternetOutage,
   RelatedAsset,
   AssetType,
   AisDisruptionEvent,
   AisDensityZone,
-  CableAdvisory,
-  RepairShip,
   SocialUnrestEvent,
   AIDataCenter,
   MilitaryFlight,
@@ -33,29 +31,22 @@ import type {
   MapTechHQCluster,
   MapTechEventCluster,
   MapDatacenterCluster,
-  CyberThreat,
-  CableHealthRecord,
   MilitaryBaseEnriched,
 } from '@/types';
-import { fetchMilitaryBases, type MilitaryBaseCluster as ServerBaseCluster } from '@/services/military-bases';
-import type { AirportDelayAlert, PositionSample } from '@/services/aviation';
-import { fetchAircraftPositions } from '@/services/aviation';
-import { type IranEvent, getIranEventColor, getIranEventRadius } from '@/services/conflict';
+import type { AirportDelayAlert } from '@/services/aviation';
 import { getMilitaryBaseColor } from '@/config/military-base-colors';
 import { getMineralColor } from '@/config/mineral-colors';
 import { getWindColor } from '@/config/wind-colors';
 import { CII_LEVEL_COLORS, type CiiLevel } from '@/config/cii-colors';
-import type { GpsJamHex } from '@/services/gps-interference';
 import { fetchImageryScenes } from '@/services/imagery';
 import type { ImageryScene } from '@/generated/server/worldmonitor/imagery/v1/service_server';
-import type { TrafficAnomaly as ProtoTrafficAnomaly, DdosLocationHit } from '@/generated/client/worldmonitor/infrastructure/v1/service_client';
 import type { DisplacementFlow } from '@/services/displacement';
 import type { Earthquake } from '@/services/earthquakes';
 import type { ClimateAnomaly } from '@/services/climate';
 import type { RadiationObservation } from '@/services/radiation';
 import { ArcLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
-import { H3HexagonLayer, TripsLayer } from '@deck.gl/geo-layers';
+import { TripsLayer } from '@deck.gl/geo-layers';
 import { PathStyleExtension } from '@deck.gl/extensions';
 import type { WeatherAlert } from '@/services/weather';
 import { escapeHtml } from '@/utils/sanitize';
@@ -71,7 +62,6 @@ import {
   type StoragePublicBadge,
 } from '@/shared/storage-evidence';
 import { getCachedStorageFacilityRegistry } from '@/shared/storage-facility-registry-store';
-import { getCachedFuelShortageRegistry } from '@/shared/fuel-shortage-registry-store';
 // getCountryCentroid is imported lower in the file alongside other
 // country-geometry helpers; don't re-import it here.
 import { tokenizeForMatch, matchKeyword, matchesAnyKeyword, findMatchingKeywords } from '@/utils/keyword-match';
@@ -111,15 +101,9 @@ import {
   SANCTIONED_COUNTRIES_ALPHA2,
 } from '@/config';
 import type { GulfInvestment } from '@/types';
-import { resolveTradeRouteSegments, TRADE_ROUTES as TRADE_ROUTES_LIST, type TradeRouteSegment, type TradeRouteStatus } from '@/config/trade-routes';
-import type { ScenarioVisualState } from '@/config/scenario-templates';
+import { resolveTradeRouteSegments, TRADE_ROUTES as TRADE_ROUTES_LIST, type TradeRouteSegment } from '@/config/trade-routes';
 import { getLayersForVariant, resolveLayerLabel, bindLayerSearch, type MapVariant } from '@/config/map-layer-definitions';
-import { getAuthState, subscribeAuthState } from '@/services/auth-state';
-import { onEntitlementChange } from '@/services/entitlements';
-import { hasPremiumAccess } from '@/services/panel-gating';
-import { trackGateHit } from '@/services/analytics';
 import { MapPopup, type PopupType } from './MapPopup';
-import type { GetChokepointStatusResponse } from '@/services/supply-chain';
 import {
   updateHotspotEscalation,
   getHotspotEscalation,
@@ -129,25 +113,11 @@ import {
 } from '@/services/hotspot-escalation';
 import { getCountryScore } from '@/services/country-instability';
 import { getAlertsNearLocation } from '@/services/geo-convergence';
-import type { PositiveGeoEvent } from '@/services/positive-events-geo';
-import type { KindnessPoint } from '@/services/kindness-data';
-import type { HappinessData } from '@/services/happiness-data';
-import type { RenewableInstallation } from '@/services/renewable-installations';
-import type { SpeciesRecovery } from '@/services/conservation-data';
-import { getCountriesGeoJson, getCountryAtCoordinates, getCountryBbox, getCountryCentroid } from '@/services/country-geometry';
+import { getCountryNameByCode, getCountriesGeoJson, getCountryAtCoordinates, getCountryBbox, getCountryCentroid } from '@/services/country-geometry';
 import type { DiseaseOutbreakItem } from '@/services/disease-outbreaks';
 import type { FeatureCollection, Geometry } from 'geojson';
-import type { ResilienceRankingItem } from '@/services/resilience';
-import {
-  RESILIENCE_CHOROPLETH_COLORS,
-  buildResilienceChoroplethMap,
-  normalizeExclusiveChoropleths,
-} from './resilience-choropleth-utils';
 
 import { isAllowedPreviewUrl } from '@/utils/imagery-preview';
-import { pinWebcam, isPinned } from '@/services/webcams/pinned-store';
-import type { WebcamEntry, WebcamCluster } from '@/generated/client/worldmonitor/webcam/v1/service_client';
-import { fetchWebcamImage } from '@/services/webcams';
 
 export type TimeRange = '1h' | '6h' | '24h' | '48h' | '7d' | 'all';
 export type DeckMapView = 'global' | 'america' | 'mena' | 'eu' | 'asia' | 'latam' | 'africa' | 'oceania';
@@ -200,9 +170,6 @@ const VIEW_PRESETS: Record<DeckMapView, { longitude: number; latitude: number; z
 const MAP_INTERACTION_MODE: MapInteractionMode =
   import.meta.env.VITE_MAP_INTERACTION_MODE === 'flat' ? 'flat' : '3d';
 
-const HAPPY_DARK_STYLE = '/map-styles/happy-dark.json';
-const HAPPY_LIGHT_STYLE = '/map-styles/happy-light.json';
-const isHappyVariant = SITE_VARIANT === 'happy';
 
 // Zoom thresholds for layer visibility and labels (matches old Map.ts)
 // Zoom-dependent layer visibility and labels
@@ -249,9 +216,6 @@ function getOverlayColors() {
     earthquake: [255, 100, 50, 200] as [number, number, number, number],
     vesselMilitary: [255, 100, 100, 220] as [number, number, number, number],
     protest: [255, 150, 0, 200] as [number, number, number, number],
-    outage: [255, 50, 50, 180] as [number, number, number, number],
-    trafficAnomaly: [255, 160, 0, 200] as [number, number, number, number],
-    ddosHit: [180, 0, 255, 200] as [number, number, number, number],
     weather: [100, 150, 255, 180] as [number, number, number, number],
     startupHub: isLight
       ? [22, 163, 74, 220] as [number, number, number, number]
@@ -304,7 +268,6 @@ const MARKER_ICONS = {
 const BASES_ICON_MAPPING = { triangleUp: { x: 0, y: 0, width: 32, height: 32, mask: true } };
 const NUCLEAR_ICON_MAPPING = { hexagon: { x: 0, y: 0, width: 32, height: 32, mask: true } };
 const DATACENTER_ICON_MAPPING = { square: { x: 0, y: 0, width: 32, height: 32, mask: true } };
-const AIRCRAFT_ICON_MAPPING = { plane: { x: 0, y: 0, width: 32, height: 32, mask: true } };
 
 const CONFLICT_COUNTRY_ISO: Record<string, string[]> = {
   iran: ['IR'],
@@ -366,12 +329,8 @@ interface TripData {
   width: number;
 }
 
-type HighlightedMarker = { id: string; lon: number; lat: number; name: string; score: number };
+type HighlightedMarker = { id: string; lon: number; lat: number; name: string };
 
-interface BypassArcDatum {
-  source: [number, number];
-  target: [number, number];
-}
 
 function interpolateGreatCircle(
   start: [number, number],
@@ -457,6 +416,9 @@ function installDeckInterleavedRaceFilter(): void {
   }, { capture: true });
 }
 
+/** One country and the PAN articles that name it. */
+interface PanNewsPoint { code: string; name: string; lat: number; lon: number; articles: PanArticle[] }
+
 export class DeckGLMap {
   private static readonly MAX_CLUSTER_LEAVES = 200;
 
@@ -473,25 +435,9 @@ export class DeckGLMap {
   private hotspots: HotspotWithBreaking[];
   private earthquakes: Earthquake[] = [];
   private weatherAlerts: WeatherAlert[] = [];
-  private outages: InternetOutage[] = [];
-  private trafficAnomalies: ProtoTrafficAnomaly[] = [];
-  private ddosLocations: DdosLocationHit[] = [];
-  private cyberThreats: CyberThreat[] = [];
-  private aptGroups: import('@/types').APTGroup[] = [];
-  private aptGroupsLoaded = false;
-  private _unsubscribeAuthState: (() => void) | null = null;
-  private _unsubscribeEntitlement: (() => void) | null = null;
-  private aptGroupsLayerFailed = false;
   private satelliteImageryLayerFailed = false;
-  private iranEvents: IranEvent[] = [];
   private aisDisruptions: AisDisruptionEvent[] = [];
   private aisDensity: AisDensityZone[] = [];
-  private liveTankers: Array<{ mmsi: string; lat: number; lon: number; speed: number; shipType: number; name: string }> = [];
-  private liveTankersAbort: AbortController | null = null;
-  private liveTankersTimer: ReturnType<typeof setInterval> | null = null;
-  private cableAdvisories: CableAdvisory[] = [];
-  private repairShips: RepairShip[] = [];
-  private healthByCableId: Record<string, CableHealthRecord> = {};
   private protests: SocialUnrestEvent[] = [];
   private militaryFlights: MilitaryFlight[] = [];
   private militaryFlightClusters: MilitaryFlightCluster[] = [];
@@ -499,56 +445,35 @@ export class DeckGLMap {
   private clearTrailsBtn: HTMLButtonElement | null = null;
   private militaryVessels: MilitaryVessel[] = [];
   private militaryVesselClusters: MilitaryVesselCluster[] = [];
-  private serverBases: MilitaryBaseEnriched[] = [];
-  private serverBaseClusters: ServerBaseCluster[] = [];
-  private serverBasesLoaded = false;
   private naturalEvents: NaturalEvent[] = [];
   private firmsFireData: Array<{ lat: number; lon: number; brightness: number; frp: number; confidence: number; region: string; acq_date: string; daynight: string }> = [];
   private techEvents: TechEventMarker[] = [];
   private flightDelays: AirportDelayAlert[] = [];
-  private aircraftPositions: PositionSample[] = [];
-  private aircraftFetchTimer: ReturnType<typeof setInterval> | null = null;
   private news: NewsItem[] = [];
   private newsLocations: Array<{ lat: number; lon: number; title: string; threatLevel: string; timestamp?: Date }> = [];
   private newsLocationFirstSeen = new Map<string, number>();
   private ucdpEvents: UcdpGeoEvent[] = [];
   private displacementFlows: DisplacementFlow[] = [];
-  private gpsJammingHexes: GpsJamHex[] = [];
   private climateAnomalies: ClimateAnomaly[] = [];
   private radiationObservations: RadiationObservation[] = [];
   private diseaseOutbreaks: DiseaseOutbreakItem[] = [];
+  private panNews: PanNewsPoint[] = [];
   private tradeRouteSegments: TradeRouteSegment[] = resolveTradeRouteSegments();
   private tradeTrips: TripData[] = [];
   private tradeAnimationTime = 0;
   private tradeAnimationFrame: number | null = null;
   private tradeAnimationFrameCount = 0;
-  private storedChokepointData: GetChokepointStatusResponse | null = null;
   private highlightedRouteIds: Set<string> = new Set();
   private highlightedMarkers: HighlightedMarker[] = [];
-  private bypassArcData: BypassArcDatum[] = [];
-  private scenarioState: ScenarioVisualState | null = null;
-  private affectedIso2Set: Set<string> = new Set();
-  private positiveEvents: PositiveGeoEvent[] = [];
-  private kindnessPoints: KindnessPoint[] = [];
   private imageryScenes: ImageryScene[] = [];
   private imagerySearchTimer: ReturnType<typeof setTimeout> | null = null;
   private imagerySearchVersion = 0;
-
-  // Phase 8 overlay data
-  private happinessScores: Map<string, number> = new Map();
-  private happinessYear = 0;
-  private happinessSource = '';
-  private speciesRecoveryZones: Array<SpeciesRecovery & { recoveryZone: { name: string; lat: number; lon: number } }> = [];
-  private renewableInstallations: RenewableInstallation[] = [];
-  private webcamData: Array<WebcamEntry | WebcamCluster> = [];
   private countriesGeoJsonData: FeatureCollection<Geometry> | null = null;
   private conflictZoneGeoJson: GeoJSON.FeatureCollection | null = null;
 
   // CII choropleth data
   private ciiScoresMap: Map<string, { score: number; level: string }> = new Map();
   private ciiScoresVersion = 0;
-  private resilienceScoresMap: ReturnType<typeof buildResilienceChoroplethMap> = new Map();
-  private resilienceScoresVersion = 0;
 
   // Country highlight state
   private countryGeoJsonLoaded = false;
@@ -582,7 +507,6 @@ export class DeckGLMap {
   };
   private onLayerChange?: (layer: keyof MapLayers, enabled: boolean, source: 'user' | 'programmatic') => void;
   private onStateChange?: (state: DeckMapState) => void;
-  private onAircraftPositionsUpdate?: (positions: PositionSample[]) => void;
 
   // Highlighted assets
   private highlightedAssets: Record<AssetType, Set<string>> = {
@@ -630,12 +554,8 @@ export class DeckGLMap {
   // setTiles back-to-back. Idempotent today but wasteful.
   private radarIdlePending = false;
   private readonly startupTime = Date.now();
-  private lastCableHighlightSignature = '';
-  private lastCableHealthSignature = '';
   private lastPipelineHighlightSignature = '';
   private debouncedRebuildLayers: (() => void) & { cancel(): void };
-  private debouncedFetchBases: (() => void) & { cancel(): void };
-  private debouncedFetchAircraft: (() => void) & { cancel(): void };
   private rafUpdateLayers: (() => void) & { cancel(): void };
   private handleThemeChange: () => void;
   private handleMapThemeChange: () => void;
@@ -644,16 +564,13 @@ export class DeckGLMap {
    *  destination before moveend fires, preventing stale intermediate coords
    *  from being written to the URL during flyTo. Cleared on moveend. */
   private pendingCenter: { lat: number; lon: number } | null = null;
-  private lastAircraftFetchCenter: [number, number] | null = null;
-  private lastAircraftFetchZoom = -1;
-  private aircraftFetchSeq = 0;
 
   constructor(container: HTMLElement, initialState: DeckMapState) {
     this.container = container;
     this.state = {
       ...initialState,
       pan: { ...initialState.pan },
-      layers: normalizeExclusiveChoropleths(initialState.layers, null),
+      layers: { ...initialState.layers },
     };
     this.hotspots = [...INTEL_HOTSPOTS];
 
@@ -663,8 +580,6 @@ export class DeckGLMap {
       try { this.deckOverlay?.setProps({ layers: this.buildLayers() }); } catch { /* map mid-teardown */ }
       this.maplibreMap.triggerRepaint();
     }, 150);
-    this.debouncedFetchBases = debounce(() => this.fetchServerBases(), 300);
-    this.debouncedFetchAircraft = debounce(() => this.fetchViewportAircraft(), 500);
     this.rafUpdateLayers = rafSchedule(() => {
       if (this.renderPaused || this.webglLost || !this.maplibreMap) return;
       try { this.deckOverlay?.setProps({ layers: this.buildLayers() }); } catch { /* map mid-teardown */ }
@@ -675,10 +590,6 @@ export class DeckGLMap {
     this.popup = new MapPopup(container);
 
     this.handleThemeChange = () => {
-      if (isHappyVariant) {
-        this.switchBasemap();
-        return;
-      }
       const provider = getMapProvider();
       const mapTheme = getMapTheme(provider);
       const paintTheme = isLightMapTheme(mapTheme) ? 'light' as const : 'dark' as const;
@@ -698,7 +609,6 @@ export class DeckGLMap {
       localizeMapLabels(this.maplibreMap);
       this.initDeck();
       this.loadCountryBoundaries();
-      this.fetchServerBases();
       this.render();
     });
 
@@ -713,10 +623,6 @@ export class DeckGLMap {
     }
     if (this.state.layers.weather) {
       this.startWeatherRadar();
-    }
-    // Kick off lazy APT load if cyberThreats is already on at init (e.g. from URL/localStorage)
-    if (this.state.layers.cyberThreats && SITE_VARIANT !== 'tech' && SITE_VARIANT !== 'happy') {
-      this.loadAptGroups();
     }
   }
 
@@ -834,31 +740,20 @@ export class DeckGLMap {
 
     const attribution = document.createElement('div');
     attribution.className = 'map-attribution';
-    attribution.innerHTML = isHappyVariant
-      ? '© <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
-      : '© <a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+    attribution.innerHTML = '© <a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
     wrapper.appendChild(attribution);
 
     this.container.appendChild(wrapper);
   }
 
   private initMapLibre(): void {
-    if (maplibregl.getRTLTextPluginStatus() === 'unavailable') {
-      maplibregl.setRTLTextPlugin(
-        '/mapbox-gl-rtl-text.min.js',
-        true,
-      );
-    }
-
-    const initialProvider = isHappyVariant ? 'openfreemap' as const : getMapProvider();
+    const initialProvider = getMapProvider();
     if (initialProvider === 'pmtiles' || initialProvider === 'auto') registerPMTilesProtocol();
 
     const preset = VIEW_PRESETS[this.state.view];
     const initialMapTheme = getMapTheme(initialProvider);
-    const primaryStyle = isHappyVariant
-      ? (getCurrentTheme() === 'light' ? HAPPY_LIGHT_STYLE : HAPPY_DARK_STYLE)
-      : getStyleForProvider(initialProvider, initialMapTheme);
-    if (!isHappyVariant && typeof primaryStyle === 'string' && !primaryStyle.includes('pmtiles')) {
+    const primaryStyle = getStyleForProvider(initialProvider, initialMapTheme);
+    if (typeof primaryStyle === 'string' && !primaryStyle.includes('pmtiles')) {
       this.usedFallbackStyle = true;
       const attr = this.container.querySelector('.map-attribution');
       if (attr) attr.innerHTML = '© <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -918,7 +813,6 @@ export class DeckGLMap {
         localizeMapLabels(this.maplibreMap);
         this.initDeck();
         this.loadCountryBoundaries();
-        this.fetchServerBases();
         this.render();
       });
     };
@@ -1004,7 +898,6 @@ export class DeckGLMap {
       onError: (error: Error) => {
         console.warn('[DeckGLMap] Render error (non-fatal):', error.message);
         if (error.message.includes('apt-groups-layer')) {
-          this.aptGroupsLayerFailed = true;
         }
         if (error.message.includes('satellite-imagery-layer')) {
           this.satelliteImageryLayerFailed = true;
@@ -1027,8 +920,6 @@ export class DeckGLMap {
       this.pendingCenter = null;
       this.lastSCZoom = -1;
       this.rafUpdateLayers();
-      this.debouncedFetchBases();
-      this.debouncedFetchAircraft();
       this.state.zoom = this.maplibreMap?.getZoom() ?? this.state.zoom;
       this.onStateChange?.(this.getState());
       if (this.state.layers.satellites) {
@@ -1565,15 +1456,9 @@ export class DeckGLMap {
     // cached but 0 rendered because the newest CDC item was 11d old.
     const filteredDiseaseOutbreaks = mapLayers.diseaseOutbreaks ? this.diseaseOutbreaks : [];
     const filteredRadiationObservations = mapLayers.radiationWatch ? this.filterByTimeCached(this.radiationObservations, (obs) => obs.observedAt) : [];
-    const filteredPositiveEvents: typeof this.positiveEvents = [];
-    const filteredIranEvents = mapLayers.iranAttacks ? this.filterByTimeCached(this.iranEvents, (e) => e.timestamp) : [];
     const filteredFirmsFireData = mapLayers.fires ? this.filterByTimeCached(this.firmsFireData, (d) => d.acq_date) : [];
-    const filteredTrafficAnomalies = mapLayers.outages ? this.filterByTimeCached(this.trafficAnomalies, (a) => a.startDate) : [];
-    const filteredKindnessPoints: typeof this.kindnessPoints = [];
     const filteredImageryScenes = mapLayers.satellites ? this.filterByTimeCached(this.imageryScenes, (s) => s.datetime) : [];
     const filteredWeatherAlerts = mapLayers.weather ? this.filterByTimeCached(this.weatherAlerts, (alert) => alert.onset) : [];
-    const filteredOutages = mapLayers.outages ? this.filterByTimeCached(this.outages, (outage) => outage.pubDate) : [];
-    const filteredCableAdvisories = mapLayers.cables ? this.filterByTimeCached(this.cableAdvisories, (advisory) => advisory.reported) : [];
     const filteredFlightDelays = mapLayers.flights ? this.filterByTimeCached(this.flightDelays, (delay) => delay.updatedAt) : [];
     const filteredMilitaryFlights = mapLayers.military ? this.filterByTimeCached(this.militaryFlights, (flight) => flight.lastSeen) : [];
     const filteredMilitaryVessels = mapLayers.military ? this.filterByTimeCached(this.militaryVessels, (vessel) => vessel.lastAisUpdate) : [];
@@ -1628,10 +1513,7 @@ export class DeckGLMap {
     // centroid. Color by severity; click opens the FuelShortagePanel drawer
     // via event. Available on any variant with `mapLayers.fuelShortages: true`
     // (plan §R/#3 decision B).
-    if (mapLayers.fuelShortages) {
-      const shortageLayer = this.createEnergyShortagePinsLayer();
-      if (shortageLayer) layers.push(shortageLayer);
-    } else {
+    {
       this.layerCache.delete('fuel-shortages-layer');
     }
 
@@ -1640,20 +1522,7 @@ export class DeckGLMap {
     // fetch per layer-tick. deckGLOnly per src/config/map-layer-definitions.ts.
     // Powered by the relay's tankerReports field (added in PR 3 U7 alongside
     // the existing military-only candidateReports). Energy Atlas parity-push.
-    if (mapLayers.liveTankers) {
-      // Start (or keep) the refresh loop while the layer is on. The
-      // ensure helper handles the "first time on" kick + the 60s
-      // setInterval; idempotent so calling it on every layers update is
-      // safe. Render immediately if we already have data; the interval
-      // re-renders when fresh data arrives.
-      this.ensureLiveTankersLoop();
-      if (this.liveTankers.length > 0) {
-        layers.push(this.createLiveTankersLayer());
-      }
-    } else {
-      // Layer toggled off → tear down the timer so we stop hitting the
-      // relay even when the map is still on screen.
-      this.stopLiveTankersLoop();
+    {
       this.layerCache.delete('live-tankers-layer');
     }
 
@@ -1666,7 +1535,6 @@ export class DeckGLMap {
     // Military bases layer — hidden at low zoom (E: progressive disclosure) + clusters
     if (mapLayers.bases && this.isLayerVisible('bases')) {
       layers.push(this.createBasesLayer());
-      layers.push(...this.createBasesClusterLayer());
     }
     layers.push(this.createEmptyGhost('bases-layer'));
 
@@ -1718,6 +1586,7 @@ export class DeckGLMap {
     layers.push(this.createEmptyGhost('radiation-watch-layer'));
 
     // Disease outbreaks layer
+    if (mapLayers.panNews && this.panNews.length > 0) layers.push(this.createPanNewsLayer());
     if (mapLayers.diseaseOutbreaks && filteredDiseaseOutbreaks.length > 0) {
       layers.push(this.createDiseaseOutbreaksLayer(filteredDiseaseOutbreaks));
     }
@@ -1728,37 +1597,11 @@ export class DeckGLMap {
       layers.push(this.createFiresLayer(filteredFirmsFireData));
     }
 
-    // Iran events layer
-    if (mapLayers.iranAttacks && filteredIranEvents.length > 0) {
-      layers.push(this.createIranEventsLayer(filteredIranEvents));
-      layers.push(this.createGhostLayer('iran-events-layer', filteredIranEvents, d => [d.longitude, d.latitude], { radiusMinPixels: 12 }));
-    }
-
     // Weather alerts layer
     if (mapLayers.weather && filteredWeatherAlerts.length > 0) {
       layers.push(this.createWeatherLayer(filteredWeatherAlerts));
     }
-
-    // Internet outages layer
-    if (mapLayers.outages && filteredOutages.length > 0) {
-      layers.push(this.createOutagesLayer(filteredOutages));
-    }
-    layers.push(this.createEmptyGhost('outages-layer'));
-
-    if (mapLayers.outages && filteredTrafficAnomalies.length > 0) {
-      layers.push(this.createTrafficAnomaliesLayer(filteredTrafficAnomalies));
-    }
     layers.push(this.createEmptyGhost('traffic-anomalies-layer'));
-
-    if (mapLayers.outages && this.ddosLocations.length > 0) {
-      layers.push(this.createDdosLocationsLayer(this.ddosLocations));
-    }
-    layers.push(this.createEmptyGhost('ddos-locations-layer'));
-
-    // Cyber threat IOC layer
-    if (mapLayers.cyberThreats && this.cyberThreats.length > 0) {
-      layers.push(this.createCyberThreatsLayer());
-    }
     layers.push(this.createEmptyGhost('cyber-threats-layer'));
 
     // AIS density layer
@@ -1771,24 +1614,9 @@ export class DeckGLMap {
       layers.push(this.createAisDisruptionsLayer());
     }
 
-    // GPS/GNSS jamming layer
-    if (mapLayers.gpsJamming && this.gpsJammingHexes.length > 0) {
-      layers.push(this.createGpsJammingLayer());
-    }
-
     // Strategic ports layer (shown with AIS)
     if (mapLayers.ais) {
       layers.push(this.createPortsLayer());
-    }
-
-    // Cable advisories layer (shown with cables)
-    if (mapLayers.cables && filteredCableAdvisories.length > 0) {
-      layers.push(this.createCableAdvisoriesLayer(filteredCableAdvisories));
-    }
-
-    // Repair ships layer (shown with cables)
-    if (mapLayers.cables && this.repairShips.length > 0) {
-      layers.push(this.createRepairShipsLayer());
     }
 
     // Aviation layer (flight delays + NOTAM closures + aircraft positions)
@@ -1798,11 +1626,6 @@ export class DeckGLMap {
       if (closures.length > 0) {
         layers.push(this.createNotamOverlayLayer(closures));
       }
-    }
-
-    // Aircraft positions layer (live tracking, under flights toggle)
-    if (mapLayers.flights && this.aircraftPositions.length > 0) {
-      layers.push(this.createAircraftPositionsLayer());
     }
 
     // Protests layer (Supercluster-based deck.gl layers)
@@ -1875,11 +1698,6 @@ export class DeckGLMap {
       layers.push(this.createCommodityPortsLayer());
     }
 
-    // APT Groups layer — loaded lazily when cyberThreats layer is enabled
-    if (mapLayers.cyberThreats && SITE_VARIANT !== 'tech' && SITE_VARIANT !== 'happy' && this.aptGroups.length > 0 && !this.aptGroupsLayerFailed) {
-      layers.push(this.createAPTGroupsLayer());
-    }
-
     // UCDP georeferenced events layer
     if (mapLayers.ucdpEvents && filteredUcdpEvents.length > 0) {
       layers.push(this.createUcdpEventsLayer(filteredUcdpEvents));
@@ -1902,8 +1720,6 @@ export class DeckGLMap {
       layers.push(this.createTradeChokepointsLayer());
       const hlMarkers = this.createHighlightedChokepointMarkers();
       if (hlMarkers) layers.push(hlMarkers);
-      const bypassArcs = this.createBypassArcsLayer();
-      if (bypassArcs) layers.push(bypassArcs);
       this.startTradeAnimation();
     } else {
       this.stopTradeAnimation();
@@ -1911,7 +1727,6 @@ export class DeckGLMap {
       this.layerCache.delete('trade-route-trips-layer');
       this.layerCache.delete('trade-chokepoints-layer');
       this.layerCache.delete('highlighted-chokepoint-markers');
-      this.layerCache.delete('bypass-arcs-layer');
     }
 
     // Tech variant layers (Supercluster-based deck.gl layers for HQs and events)
@@ -1938,43 +1753,20 @@ export class DeckGLMap {
       layers.push(this.createGulfInvestmentsLayer());
     }
 
-    // Happy-variant layers (positiveEvents, kindness, happiness) removed in Orb fork.
-    void filteredPositiveEvents; void filteredKindnessPoints;
-
     // CII choropleth (country instability heat-map)
     if (mapLayers.ciiChoropleth) {
       const ciiLayer = this.createCIIChoroplethLayer();
       if (ciiLayer) layers.push(ciiLayer);
-    }
-    if (mapLayers.resilienceScore) {
-      const resilienceLayer = this.createResilienceChoroplethLayer();
-      if (resilienceLayer) layers.push(resilienceLayer);
     }
     // Sanctions choropleth
     if (mapLayers.sanctions) {
       const sanctionsLayer = this.createSanctionsChoroplethLayer();
       if (sanctionsLayer) layers.push(sanctionsLayer);
     }
-    // Scenario heat layer (affected countries tint)
-    const scenarioHeat = this.scenarioState ? this.createScenarioHeatLayer() : null;
-    if (scenarioHeat) layers.push(scenarioHeat);
     // Species recovery + renewables layers (happy variant) removed in Orb fork.
 
     if (mapLayers.satellites && filteredImageryScenes.length > 0 && !this.satelliteImageryLayerFailed) {
       layers.push(this.createImageryFootprintLayer(filteredImageryScenes));
-    }
-
-    // Webcam layer (server-side clustered markers)
-    if (mapLayers.webcams && this.webcamData.length > 0) {
-      layers.push(new ScatterplotLayer<WebcamEntry | WebcamCluster>({
-        id: 'webcam-layer',
-        data: this.webcamData,
-        getPosition: (d) => [d.lng, d.lat],
-        getRadius: (d) => ('count' in d ? Math.min(8 + d.count * 0.5, 24) : 6),
-        getFillColor: (d) => ('count' in d ? [0, 212, 255, 180] : [255, 215, 0, 200]) as [number, number, number, number],
-        radiusUnits: 'pixels',
-        pickable: true,
-      }));
     }
 
     // News geo-locations (always shown if data exists)
@@ -1994,38 +1786,19 @@ export class DeckGLMap {
   private createCablesLayer(): PathLayer {
     const highlightedCables = this.highlightedAssets.cable;
     const cacheKey = 'cables-layer';
-    const cached = this.layerCache.get(cacheKey) as PathLayer | undefined;
     const highlightSignature = this.getSetSignature(highlightedCables);
-    const healthSignature = Object.keys(this.healthByCableId).sort().join(',');
-    if (cached && highlightSignature === this.lastCableHighlightSignature && healthSignature === this.lastCableHealthSignature) return cached;
-
-    const health = this.healthByCableId;
     const layer = new PathLayer({
       id: cacheKey,
       data: UNDERSEA_CABLES,
       getPath: (d) => d.points,
-      getColor: (d) => {
-        if (highlightedCables.has(d.id)) return COLORS.cableHighlight;
-        const h = health[d.id];
-        if (h?.status === 'fault') return COLORS.cableFault;
-        if (h?.status === 'degraded') return COLORS.cableDegraded;
-        return COLORS.cable;
-      },
-      getWidth: (d) => {
-        if (highlightedCables.has(d.id)) return 3;
-        const h = health[d.id];
-        if (h?.status === 'fault') return 2.5;
-        if (h?.status === 'degraded') return 2;
-        return 1;
-      },
+      getColor: (d) => (highlightedCables.has(d.id) ? COLORS.cableHighlight : COLORS.cable),
+      getWidth: (d) => (highlightedCables.has(d.id) ? 3 : 1),
       widthMinPixels: 1,
       widthMaxPixels: 5,
       pickable: true,
-      updateTriggers: { highlighted: highlightSignature, health: healthSignature },
+      updateTriggers: { highlighted: highlightSignature },
     });
 
-    this.lastCableHighlightSignature = highlightSignature;
-    this.lastCableHealthSignature = healthSignature;
     this.layerCache.set(cacheKey, layer);
     return layer;
   }
@@ -2308,105 +2081,6 @@ export class DeckGLMap {
     });
   }
 
-  /**
-   * Fuel shortage pins (energy variant only). One dot per active shortage
-   * placed at the country centroid. Color by severity (confirmed = red,
-   * watch = amber). Click dispatches 'energy:open-fuel-shortage-detail'
-   * which FuelShortagePanel listens for.
-   *
-   * Multiple shortages in the same country stack with a small angular
-   * offset so they don't render as one overlapping dot.
-   */
-  private createEnergyShortagePinsLayer(): ScatterplotLayer | null {
-    const cacheKey = 'fuel-shortages-layer';
-
-    interface RawEntry {
-      id?: string; country?: string; product?: string; severity?: string;
-      shortDescription?: string;
-      resolvedAt?: string | null;
-    }
-    interface ShortagePin {
-      id: string;
-      country: string;
-      product: string;
-      severity: string;
-      description: string;
-      position: [number, number];
-    }
-
-    const { registry } = getCachedFuelShortageRegistry() as {
-      registry: { shortages?: Record<string, RawEntry> } | undefined;
-    };
-    // Exclude resolved shortages — a pin on the map is a claim of an
-    // ACTIVE crisis, and rendering resolved entries as active inflates
-    // severity counts and shows stale crisis data. Classifier writes
-    // resolvedAt as ISO string on resolution; raw seed uses null.
-    const rawEntries: RawEntry[] = Object.values(registry?.shortages ?? {})
-      .filter(s => !s.resolvedAt);
-    if (rawEntries.length === 0) return null;
-
-    // Stack multiple shortages per country by offsetting longitudes.
-    const perCountryCount = new Map<string, number>();
-
-    const data: ShortagePin[] = rawEntries
-      .map(raw => {
-        const id = typeof raw.id === 'string' ? raw.id : '';
-        if (!id) return null;
-        const country = raw.country;
-        if (typeof country !== 'string' || country.length !== 2) return null;
-        const centroid = getCountryCentroid(country);
-        if (!centroid) return null;
-        const idx = perCountryCount.get(country) ?? 0;
-        perCountryCount.set(country, idx + 1);
-        // ~0.8° offset per additional pin in the same country.
-        const offsetLon = idx === 0 ? 0 : (idx * 0.8 * (idx % 2 === 0 ? 1 : -1));
-        return {
-          id,
-          country,
-          product: raw.product || '',
-          severity: raw.severity || 'watch',
-          description: raw.shortDescription || '',
-          position: [centroid.lon + offsetLon, centroid.lat] as [number, number],
-        };
-      })
-      .filter((d): d is ShortagePin => d != null);
-
-    const severityColor = (sev: string): [number, number, number, number] => {
-      switch (sev) {
-        case 'confirmed': return [231, 76, 60, 240];  // red
-        case 'watch':     return [243, 156, 18, 230]; // amber
-        default:          return [127, 140, 141, 200]; // grey
-      }
-    };
-
-    return new ScatterplotLayer<ShortagePin>({
-      id: cacheKey,
-      data,
-      getPosition: d => d.position,
-      getFillColor: d => severityColor(d.severity),
-      // Confirmed pins slightly larger than watch to pre-attentively indicate weight.
-      getRadius: d => d.severity === 'confirmed' ? 55000 : 38000,
-      stroked: true,
-      getLineColor: [255, 255, 255, 230],
-      lineWidthMinPixels: 1.5,
-      radiusMinPixels: 7,
-      radiusMaxPixels: 24,
-      pickable: true,
-      onClick: info => {
-        const obj = info?.object as ShortagePin | undefined;
-        if (!obj?.id) return false;
-        try {
-          window.dispatchEvent(new CustomEvent('energy:open-fuel-shortage-detail', {
-            detail: { shortageId: obj.id },
-          }));
-        } catch {
-          // Silent no-op on non-browser runtimes.
-        }
-        return true;
-      },
-    });
-  }
-
   private buildConflictZoneGeoJson(): GeoJSON.FeatureCollection {
     if (this.conflictZoneGeoJson) return this.conflictZoneGeoJson;
 
@@ -2466,7 +2140,7 @@ export class DeckGLMap {
 
 
   private getBasesData(): MilitaryBaseEnriched[] {
-    return this.serverBasesLoaded ? this.serverBases : MILITARY_BASES as MilitaryBaseEnriched[];
+    return MILITARY_BASES as MilitaryBaseEnriched[];
   }
 
   private createBasesLayer(): IconLayer {
@@ -2495,38 +2169,6 @@ export class DeckGLMap {
       sizeMaxPixels: 16,
       pickable: true,
     });
-  }
-
-  private createBasesClusterLayer(): Layer[] {
-    if (this.serverBaseClusters.length === 0) return [];
-    const zoom = this.maplibreMap?.getZoom() || 3;
-    const alphaScale = Math.min(1, (zoom - 2.5) / 2.5);
-    const a = Math.round(180 * Math.max(0.3, alphaScale));
-
-    const scatterLayer = new ScatterplotLayer<ServerBaseCluster>({
-      id: 'bases-cluster-layer',
-      data: this.serverBaseClusters,
-      getPosition: (d) => [d.longitude, d.latitude],
-      getRadius: (d) => Math.max(8000, Math.log2(d.count) * 6000),
-      getFillColor: (d) => getMilitaryBaseColor(d.dominantType, a),
-      radiusMinPixels: 10,
-      radiusMaxPixels: 40,
-      pickable: true,
-    });
-
-    const textLayer = new TextLayer<ServerBaseCluster>({
-      id: 'bases-cluster-text',
-      data: this.serverBaseClusters,
-      getPosition: (d) => [d.longitude, d.latitude],
-      getText: (d) => String(d.count),
-      getSize: 12,
-      getColor: [255, 255, 255, 220],
-      fontWeight: 'bold',
-      getTextAnchor: 'middle',
-      getAlignmentBaseline: 'center',
-    });
-
-    return [scatterLayer, textLayer];
   }
 
   private createNuclearLayer(): IconLayer {
@@ -2653,40 +2295,6 @@ export class DeckGLMap {
     });
   }
 
-  private createAircraftPositionsLayer(): IconLayer<PositionSample> {
-    return new IconLayer<PositionSample>({
-      id: 'aircraft-positions-layer',
-      data: this.aircraftPositions,
-      getPosition: (d) => [d.lon, d.lat],
-      getIcon: () => 'plane',
-      iconAtlas: MARKER_ICONS.plane,
-      iconMapping: AIRCRAFT_ICON_MAPPING,
-      getSize: (d) => d.onGround ? 14 : 18,
-      getColor: (d) => {
-        if (d.onGround) return [120, 120, 120, 160] as [number, number, number, number];
-        const [r, g, b] = altitudeToColor(d.altitudeFt);
-        return [r, g, b, 220] as [number, number, number, number];
-      },
-      getAngle: (d) => -d.trackDeg,
-      sizeMinPixels: 8,
-      sizeMaxPixels: 28,
-      sizeScale: 1,
-      pickable: true,
-      billboard: false,
-    });
-  }
-
-  private createGhostLayer<T>(id: string, data: T[], getPosition: (d: T) => [number, number], opts: { radiusMinPixels?: number } = {}): ScatterplotLayer<T> {
-    return new ScatterplotLayer<T>({
-      id: `${id}-ghost`,
-      data,
-      getPosition,
-      getRadius: 1,
-      radiusMinPixels: opts.radiusMinPixels ?? 12,
-      getFillColor: [0, 0, 0, 0],
-      pickable: true,
-    });
-  }
 
   /** Empty sentinel layer — keeps a stable layer ID for deck.gl interleaved mode without rendering anything. */
   private createEmptyGhost(id: string): ScatterplotLayer {
@@ -2872,19 +2480,6 @@ export class DeckGLMap {
     });
   }
 
-  private createIranEventsLayer(items: IranEvent[]): ScatterplotLayer {
-    return new ScatterplotLayer({
-      id: 'iran-events-layer',
-      data: items,
-      getPosition: (d: IranEvent) => [d.longitude, d.latitude],
-      getRadius: (d: IranEvent) => getIranEventRadius(d.severity),
-      getFillColor: (d: IranEvent) => getIranEventColor(d),
-      radiusMinPixels: 4,
-      radiusMaxPixels: 16,
-      pickable: true,
-    });
-  }
-
   private createWeatherLayer(alerts: WeatherAlert[]): ScatterplotLayer {
     // Filter weather alerts that have centroid coordinates
     const alertsWithCoords = alerts.filter(a => a.centroid && a.centroid.length === 2);
@@ -2903,75 +2498,6 @@ export class DeckGLMap {
       radiusMinPixels: 8,
       radiusMaxPixels: 20,
       pickable: true,
-    });
-  }
-
-  private createOutagesLayer(outages: InternetOutage[]): ScatterplotLayer {
-    return new ScatterplotLayer({
-      id: 'outages-layer',
-      data: outages,
-      getPosition: (d) => [d.lon, d.lat],
-      getRadius: 20000,
-      getFillColor: COLORS.outage,
-      radiusMinPixels: 6,
-      radiusMaxPixels: 18,
-      pickable: true,
-    });
-  }
-
-  private createTrafficAnomaliesLayer(anomalies: ProtoTrafficAnomaly[]): ScatterplotLayer {
-    return new ScatterplotLayer({
-      id: 'traffic-anomalies-layer',
-      data: anomalies.filter(a => a.latitude !== 0 || a.longitude !== 0),
-      getPosition: (d) => [d.longitude, d.latitude],
-      getRadius: 30000,
-      getFillColor: COLORS.trafficAnomaly,
-      radiusMinPixels: 5,
-      radiusMaxPixels: 14,
-      pickable: true,
-    });
-  }
-
-  private createDdosLocationsLayer(hits: DdosLocationHit[]): ScatterplotLayer {
-    return new ScatterplotLayer({
-      id: 'ddos-locations-layer',
-      data: hits.filter(h => h.latitude !== 0 || h.longitude !== 0),
-      getPosition: (d) => [d.longitude, d.latitude],
-      getRadius: (d) => 20000 + (d.percentage || 0) * 800,
-      getFillColor: COLORS.ddosHit,
-      radiusMinPixels: 5,
-      radiusMaxPixels: 16,
-      pickable: true,
-    });
-  }
-
-  private createCyberThreatsLayer(): ScatterplotLayer<CyberThreat> {
-    return new ScatterplotLayer<CyberThreat>({
-      id: 'cyber-threats-layer',
-      data: this.cyberThreats,
-      getPosition: (d) => [d.lon, d.lat],
-      getRadius: (d) => {
-        switch (d.severity) {
-          case 'critical': return 22000;
-          case 'high': return 17000;
-          case 'medium': return 13000;
-          default: return 9000;
-        }
-      },
-      getFillColor: (d) => {
-        switch (d.severity) {
-          case 'critical': return [255, 61, 0, 225] as [number, number, number, number];
-          case 'high': return [255, 102, 0, 205] as [number, number, number, number];
-          case 'medium': return [255, 176, 0, 185] as [number, number, number, number];
-          default: return [255, 235, 59, 170] as [number, number, number, number];
-        }
-      },
-      radiusMinPixels: 6,
-      radiusMaxPixels: 18,
-      pickable: true,
-      stroked: true,
-      getLineColor: [255, 255, 255, 160] as [number, number, number, number],
-      lineWidthMinPixels: 1,
     });
   }
 
@@ -2998,6 +2524,22 @@ export class DeckGLMap {
       lineWidthMinPixels: 2,
       radiusMinPixels: 6,
       radiusMaxPixels: 20,
+      pickable: true,
+    });
+  }
+
+  private createPanNewsLayer(): ScatterplotLayer<PanNewsPoint> {
+    return new ScatterplotLayer<PanNewsPoint>({
+      id: 'pan-news-layer',
+      data: this.panNews,
+      getPosition: (d) => [d.lon, d.lat],
+      getRadius: (d) => 60_000 * Math.sqrt(d.articles.length),
+      getFillColor: (d) => d.articles.some((a) => a.breaking) ? [255, 120, 90, 150] : [127, 217, 232, 120],
+      getLineColor: [255, 255, 255, 160],
+      stroked: true,
+      lineWidthMinPixels: 1,
+      radiusMinPixels: 6,
+      radiusMaxPixels: 26,
       pickable: true,
     });
   }
@@ -3056,125 +2598,6 @@ export class DeckGLMap {
     });
   }
 
-  private createLiveTankersLayer(): ScatterplotLayer {
-    return new ScatterplotLayer({
-      id: 'live-tankers-layer',
-      data: this.liveTankers,
-      getPosition: (d) => [d.lon, d.lat],
-      // Radius scales loosely with deadweight class: VLCC > Aframax > Handysize.
-      // AIS ship type 80-89 covers all tanker subtypes; we have no DWT field
-      // in the AIS message itself, so this is a constant fallback. Future
-      // enhancement: enrich via a vessel-registry lookup.
-      getRadius: 2500,
-      getFillColor: (d) => {
-        // Anchored (speed < 0.5 kn) — orange, signals waiting / loading /
-        // potential congestion. Underway (speed >= 0.5 kn) — cyan, normal
-        // transit. Unknown / missing speed — gray.
-        if (!Number.isFinite(d.speed)) return [127, 140, 141, 200] as [number, number, number, number];
-        if (d.speed < 0.5) return [255, 183, 3, 220] as [number, number, number, number]; // amber
-        return [0, 209, 255, 220] as [number, number, number, number]; // cyan
-      },
-      radiusMinPixels: 3,
-      radiusMaxPixels: 8,
-      pickable: true,
-    });
-  }
-
-  /**
-   * Idempotent: ensures the 60s tanker-refresh loop is running. Called
-   * each time the layer is observed enabled in the layers update. First
-   * call kicks an immediate load; subsequent calls no-op. Pairs with
-   * stopLiveTankersLoop() in destroy() and on layer-disable.
-   */
-  private ensureLiveTankersLoop(): void {
-    if (this.liveTankersTimer !== null) return; // already running
-    void this.loadLiveTankers();
-    this.liveTankersTimer = setInterval(() => {
-      void this.loadLiveTankers();
-    }, 60_000);
-  }
-
-  /**
-   * Stop the refresh loop and abort any in-flight fetch. Called when the
-   * layer is toggled off (and from destroy()) to keep the relay traffic
-   * scoped to active viewers.
-   */
-  private stopLiveTankersLoop(): void {
-    if (this.liveTankersTimer !== null) {
-      clearInterval(this.liveTankersTimer);
-      this.liveTankersTimer = null;
-    }
-    if (this.liveTankersAbort) {
-      this.liveTankersAbort.abort();
-      this.liveTankersAbort = null;
-    }
-  }
-
-  /**
-   * Tanker loader — called externally (or on a 60s tick) to refresh
-   * `this.liveTankers`. Imports lazily so the service module isn't pulled
-   * into the bundle for variants where the layer is disabled.
-   */
-  public async loadLiveTankers(): Promise<void> {
-    // Cancel any in-flight tick before starting another. Per skill
-    // closure-scoped-state-teardown-order: don't null out the abort
-    // controller before calling abort.
-    if (this.liveTankersAbort) {
-      this.liveTankersAbort.abort();
-    }
-    const controller = new AbortController();
-    this.liveTankersAbort = controller;
-    try {
-      const { fetchLiveTankers } = await import('@/services/live-tankers');
-      // Thread the signal so the in-flight RPC actually cancels when a
-      // newer tick starts (or the layer toggles off). Without this, a
-      // slow older refresh can race-write stale data after a newer one
-      // already populated this.liveTankers.
-      const zones = await fetchLiveTankers(undefined, { signal: controller.signal });
-      // Drop the result if this controller was aborted mid-flight or if
-      // a newer load has already replaced us. Without this guard, an
-      // older fetch that completed despite signal.aborted (e.g. the
-      // service returned cached data without checking the signal) would
-      // overwrite the newer one's data.
-      if (controller.signal.aborted || this.liveTankersAbort !== controller) {
-        return;
-      }
-      const flat = zones.flatMap((z) => z.tankers).map((t) => ({
-        mmsi: t.mmsi,
-        lat: t.lat,
-        lon: t.lon,
-        speed: t.speed,
-        shipType: t.shipType,
-        name: t.name,
-      }));
-      this.liveTankers = flat;
-      this.updateLayers();
-    } catch {
-      // Graceful: leave existing tankers in place; layer will continue
-      // rendering last-known data until the next successful tick.
-    }
-  }
-
-  private createGpsJammingLayer(): H3HexagonLayer {
-    return new H3HexagonLayer({
-      id: 'gps-jamming-layer',
-      data: this.gpsJammingHexes,
-      getHexagon: (d: GpsJamHex) => d.h3,
-      getFillColor: (d: GpsJamHex) => {
-        if (d.level === 'high') return [255, 80, 80, 180] as [number, number, number, number];
-        return [255, 180, 50, 140] as [number, number, number, number];
-      },
-      getElevation: 0,
-      extruded: false,
-      filled: true,
-      stroked: true,
-      getLineColor: [255, 255, 255, 80] as [number, number, number, number],
-      getLineWidth: 1,
-      lineWidthMinPixels: 1,
-      pickable: true,
-    });
-  }
-
   private createAisDisruptionsLayer(): ScatterplotLayer {
     // AIS spoofing/jamming events
     return new ScatterplotLayer({
@@ -3198,42 +2621,6 @@ export class DeckGLMap {
       stroked: true,
       getLineColor: [255, 255, 255, 150] as [number, number, number, number],
       lineWidthMinPixels: 1,
-    });
-  }
-
-  private createCableAdvisoriesLayer(advisories: CableAdvisory[]): ScatterplotLayer {
-    // Cable fault/maintenance advisories
-    return new ScatterplotLayer({
-      id: 'cable-advisories-layer',
-      data: advisories,
-      getPosition: (d) => [d.lon, d.lat],
-      getRadius: 10000,
-      getFillColor: (d) => {
-        if (d.severity === 'fault') {
-          return [255, 50, 50, 220] as [number, number, number, number]; // Red for faults
-        }
-        return [255, 200, 0, 200] as [number, number, number, number]; // Yellow for maintenance
-      },
-      radiusMinPixels: 5,
-      radiusMaxPixels: 12,
-      pickable: true,
-      stroked: true,
-      getLineColor: [0, 200, 255, 200] as [number, number, number, number], // Cyan outline (cable color)
-      lineWidthMinPixels: 2,
-    });
-  }
-
-  private createRepairShipsLayer(): ScatterplotLayer {
-    // Cable repair ships
-    return new ScatterplotLayer({
-      id: 'repair-ships-layer',
-      data: this.repairShips,
-      getPosition: (d) => [d.lon, d.lat],
-      getRadius: 8000,
-      getFillColor: [0, 255, 200, 200] as [number, number, number, number], // Teal
-      radiusMinPixels: 4,
-      radiusMaxPixels: 10,
-      pickable: true,
     });
   }
 
@@ -3420,29 +2807,6 @@ export class DeckGLMap {
       radiusMinPixels: 4,
       radiusMaxPixels: 11,
       pickable: true,
-    });
-  }
-
-  private async loadAptGroups(): Promise<void> {
-    const { APT_GROUPS } = await import('@/config/apt-groups');
-    this.aptGroups = APT_GROUPS;
-    this.aptGroupsLoaded = true;
-    this.render();
-  }
-
-  private createAPTGroupsLayer(): ScatterplotLayer {
-    // APT Groups - cyber threat actor markers (geopolitical variant only)
-    // Made subtle to avoid visual clutter - small orange dots
-    return new ScatterplotLayer({
-      id: 'apt-groups-layer',
-      data: this.aptGroups,
-      getPosition: (d) => [d.lon, d.lat],
-      getRadius: 6000,
-      getFillColor: [255, 140, 0, 140] as [number, number, number, number],
-      radiusMinPixels: 4,
-      radiusMaxPixels: 8,
-      pickable: true,
-      stroked: false,
     });
   }
 
@@ -3882,9 +3246,7 @@ export class DeckGLMap {
   private needsPulseAnimation(now = Date.now()): boolean {
     return this.hasRecentNews(now)
       || this.hasRecentRiot(now)
-      || this.hotspots.some(h => h.hasBreaking)
-      || this.positiveEvents.some(e => e.count > 10)
-      || this.kindnessPoints.some(p => p.type === 'real');
+      || this.hotspots.some(h => h.hasBreaking);
   }
 
   private syncPulseAnimation(now = Date.now()): void {
@@ -3998,126 +3360,6 @@ export class DeckGLMap {
     return layers;
   }
 
-  private createPositiveEventsLayers(items: PositiveGeoEvent[]): Layer[] {
-    const layers: Layer[] = [];
-
-    const getCategoryColor = (category: string): [number, number, number, number] => {
-      switch (category) {
-        case 'nature-wildlife':
-        case 'humanity-kindness':
-          return [34, 197, 94, 200]; // green
-        case 'science-health':
-        case 'innovation-tech':
-        case 'climate-wins':
-          return [234, 179, 8, 200]; // gold
-        case 'culture-community':
-          return [139, 92, 246, 200]; // purple
-        default:
-          return [34, 197, 94, 200]; // green default
-      }
-    };
-
-    // Dot layer (tooltip on hover via getTooltip)
-    layers.push(new ScatterplotLayer({
-      id: 'positive-events-layer',
-      data: items,
-      getPosition: (d: PositiveGeoEvent) => [d.lon, d.lat],
-      getRadius: 12000,
-      getFillColor: (d: PositiveGeoEvent) => getCategoryColor(d.category),
-      radiusMinPixels: 5,
-      radiusMaxPixels: 10,
-      pickable: true,
-    }));
-
-    // Gentle pulse ring for significant events (count > 8)
-    const significantEvents = items.filter(e => e.count > 8);
-    if (significantEvents.length > 0) {
-      const pulse = 1.0 + 0.4 * (0.5 + 0.5 * Math.sin((this.pulseTime || Date.now()) / 800));
-      layers.push(new ScatterplotLayer({
-        id: 'positive-events-pulse',
-        data: significantEvents,
-        getPosition: (d: PositiveGeoEvent) => [d.lon, d.lat],
-        getRadius: 15000,
-        radiusScale: pulse,
-        radiusMinPixels: 8,
-        radiusMaxPixels: 24,
-        stroked: true,
-        filled: false,
-        getLineColor: (d: PositiveGeoEvent) => getCategoryColor(d.category),
-        lineWidthMinPixels: 1.5,
-        pickable: false,
-        updateTriggers: { radiusScale: this.pulseTime },
-      }));
-    }
-
-    return layers;
-  }
-
-  private createKindnessLayers(items: KindnessPoint[]): Layer[] {
-    const layers: Layer[] = [];
-    if (items.length === 0) return layers;
-
-    // Dot layer (tooltip on hover via getTooltip)
-    layers.push(new ScatterplotLayer<KindnessPoint>({
-      id: 'kindness-layer',
-      data: items,
-      getPosition: (d: KindnessPoint) => [d.lon, d.lat],
-      getRadius: 12000,
-      getFillColor: [74, 222, 128, 200] as [number, number, number, number],
-      radiusMinPixels: 5,
-      radiusMaxPixels: 10,
-      pickable: true,
-    }));
-
-    // Pulse for real events
-    const pulse = 1.0 + 0.4 * (0.5 + 0.5 * Math.sin((this.pulseTime || Date.now()) / 800));
-    layers.push(new ScatterplotLayer<KindnessPoint>({
-      id: 'kindness-pulse',
-      data: items,
-      getPosition: (d: KindnessPoint) => [d.lon, d.lat],
-      getRadius: 14000,
-      radiusScale: pulse,
-      radiusMinPixels: 6,
-      radiusMaxPixels: 18,
-      stroked: true,
-      filled: false,
-      getLineColor: [74, 222, 128, 80] as [number, number, number, number],
-      lineWidthMinPixels: 1,
-      pickable: false,
-      updateTriggers: { radiusScale: this.pulseTime },
-    }));
-
-    return layers;
-  }
-
-  private createHappinessChoroplethLayer(): GeoJsonLayer | null {
-    if (!this.countriesGeoJsonData || this.happinessScores.size === 0) return null;
-    const scores = this.happinessScores;
-    return new GeoJsonLayer({
-      id: 'happiness-choropleth-layer',
-      data: this.countriesGeoJsonData,
-      filled: true,
-      stroked: true,
-      getFillColor: (feature: { properties?: Record<string, unknown> }) => {
-        const code = feature.properties?.['ISO3166-1-Alpha-2'] as string | undefined;
-        const score = code ? scores.get(code) : undefined;
-        if (score == null) return [0, 0, 0, 0] as [number, number, number, number];
-        const t = score / 10;
-        return [
-          Math.round(40 + (1 - t) * 180),
-          Math.round(180 + t * 60),
-          Math.round(40 + (1 - t) * 100),
-          140,
-        ] as [number, number, number, number];
-      },
-      getLineColor: [100, 100, 100, 60] as [number, number, number, number],
-      getLineWidth: 1,
-      lineWidthMinPixels: 0.5,
-      pickable: true,
-      updateTriggers: { getFillColor: [scores.size] },
-    });
-  }
-
   private static readonly CII_LEVEL_HEX: Record<string, string> = {
     critical: '#b91c1c', high: '#dc2626', elevated: '#f59e0b', normal: '#eab308', low: '#22c55e',
   };
@@ -4144,27 +3386,6 @@ export class DeckGLMap {
     });
   }
 
-  private createResilienceChoroplethLayer(): GeoJsonLayer | null {
-    if (!this.countriesGeoJsonData || this.resilienceScoresMap.size === 0) return null;
-    const scores = this.resilienceScoresMap;
-    return new GeoJsonLayer({
-      id: 'resilience-choropleth-layer',
-      data: this.countriesGeoJsonData,
-      filled: true,
-      stroked: true,
-      getFillColor: (feature: { properties?: Record<string, unknown> }) => {
-        const code = feature.properties?.['ISO3166-1-Alpha-2'] as string | undefined;
-        const entry = code ? scores.get(code) : undefined;
-        return entry ? RESILIENCE_CHOROPLETH_COLORS[entry.level] : [0, 0, 0, 0];
-      },
-      getLineColor: [80, 80, 80, 80] as [number, number, number, number],
-      getLineWidth: 1,
-      lineWidthMinPixels: 0.5,
-      pickable: true,
-      updateTriggers: { getFillColor: [this.resilienceScoresVersion] },
-    });
-  }
-
   private createSanctionsChoroplethLayer(): GeoJsonLayer | null {
     if (!this.countriesGeoJsonData) return null;
     return new GeoJsonLayer({
@@ -4181,67 +3402,6 @@ export class DeckGLMap {
         return [0, 0, 0, 0] as [number, number, number, number];
       },
       pickable: false,
-    });
-  }
-
-  private createScenarioHeatLayer(): GeoJsonLayer | null {
-    if (!this.affectedIso2Set.size || !this.countriesGeoJsonData) return null;
-    return new GeoJsonLayer({
-      id: 'scenario-heat-layer',
-      data: this.countriesGeoJsonData,
-      stroked: false,
-      filled: true,
-      extruded: false,
-      pickable: false,
-      getFillColor: (feature: { properties?: Record<string, unknown> }) => {
-        const code = feature.properties?.['ISO3166-1-Alpha-2'] as string | undefined;
-        return (code && this.affectedIso2Set.has(code) ? [220, 60, 40, 80] : [0, 0, 0, 0]) as [number, number, number, number];
-      },
-      updateTriggers: { getFillColor: [this.scenarioState?.scenarioId ?? null] },
-    });
-  }
-
-  private createSpeciesRecoveryLayer(): ScatterplotLayer {
-    return new ScatterplotLayer({
-      id: 'species-recovery-layer',
-      data: this.speciesRecoveryZones,
-      getPosition: (d: (typeof this.speciesRecoveryZones)[number]) => [d.recoveryZone.lon, d.recoveryZone.lat],
-      getRadius: 50000,
-      radiusMinPixels: 8,
-      radiusMaxPixels: 25,
-      getFillColor: [74, 222, 128, 120] as [number, number, number, number],
-      stroked: true,
-      getLineColor: [74, 222, 128, 200] as [number, number, number, number],
-      lineWidthMinPixels: 1.5,
-      pickable: true,
-    });
-  }
-
-  private createRenewableInstallationsLayer(): ScatterplotLayer {
-    const typeColors: Record<string, [number, number, number, number]> = {
-      solar: [255, 200, 50, 200],
-      wind: [100, 200, 255, 200],
-      hydro: [0, 180, 180, 200],
-      geothermal: [255, 150, 80, 200],
-    };
-    const typeLineColors: Record<string, [number, number, number, number]> = {
-      solar: [255, 200, 50, 255],
-      wind: [100, 200, 255, 255],
-      hydro: [0, 180, 180, 255],
-      geothermal: [255, 150, 80, 255],
-    };
-    return new ScatterplotLayer({
-      id: 'renewable-installations-layer',
-      data: this.renewableInstallations,
-      getPosition: (d: RenewableInstallation) => [d.lon, d.lat],
-      getRadius: 30000,
-      radiusMinPixels: 5,
-      radiusMaxPixels: 18,
-      getFillColor: (d: RenewableInstallation) => typeColors[d.type] ?? [200, 200, 200, 200] as [number, number, number, number],
-      stroked: true,
-      getLineColor: (d: RenewableInstallation) => typeLineColors[d.type] ?? [200, 200, 200, 255] as [number, number, number, number],
-      lineWidthMinPixels: 1,
-      pickable: true,
     });
   }
 
@@ -4408,6 +3568,12 @@ export class DeckGLMap {
         return { html: `<div class="deckgl-tooltip"><strong>${text(obj.title)}</strong><br/>${text(obj.location)}</div>` };
       case 'irradiators-layer':
         return { html: `<div class="deckgl-tooltip"><strong>${text(obj.name)}</strong><br/>${text(obj.type || t('components.deckgl.layers.gammaIrradiators'))}</div>` };
+      case 'pan-news-layer': {
+        const { name, articles } = obj as PanNewsPoint;
+        const heads = articles.slice(0, 3).map((a) => `<br/>${text(a.title)}`).join('');
+        const more = articles.length > 3 ? `<br/><span style="opacity:.6">+${articles.length - 3}</span>` : '';
+        return { html: `<div class="deckgl-tooltip"><strong>${text(name)}</strong> <span style="opacity:.6">PAN</span>${heads}${more}</div>` };
+      }
       case 'disease-outbreaks-layer': {
         const item = (obj as { item: DiseaseOutbreakItem }).item;
         if (!item) return null;
@@ -4472,12 +3638,8 @@ export class DeckGLMap {
         const area = areaDesc ? `<br/><small>${text(areaDesc.slice(0, 50))}${areaDesc.length > 50 ? '...' : ''}</small>` : '';
         return { html: `<div class="deckgl-tooltip"><strong>${text(obj.event || t('components.deckgl.layers.weatherAlerts'))}</strong><br/>${text(obj.severity)}${area}</div>` };
       }
-      case 'outages-layer':
-        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.title || t('components.deckgl.tooltip.internetOutage'))}</strong><br/>${text(obj.country)}</div>` };
       case 'traffic-anomalies-layer':
         return { html: `<div class="deckgl-tooltip"><strong>${text(obj.type || 'Traffic Anomaly')}</strong><br/>${text(obj.locationName || obj.asnName || '')}</div>` };
-      case 'ddos-locations-layer':
-        return { html: `<div class="deckgl-tooltip"><strong>DDoS: ${text(obj.countryName)}</strong><br/>${text(obj.percentage ? obj.percentage.toFixed(1) + '%' : '')}</div>` };
       case 'cyber-threats-layer':
         return { html: `<div class="deckgl-tooltip"><strong>${t('popups.cyberThreat.title')}</strong><br/>${text(obj.severity || t('components.deckgl.tooltip.medium'))} · ${text(obj.country || t('popups.unknown'))}</div>` };
       case 'iran-events-layer':
@@ -4489,15 +3651,6 @@ export class DeckGLMap {
         const countInfo = obj.count > 1 ? `<br/><span style="opacity:.7">${obj.count} sources reporting</span>` : '';
         return { html: `<div class="deckgl-tooltip"><strong>${text(obj.name)}</strong><br/><span style="text-transform:capitalize">${text(catLabel)}</span>${countInfo}</div>` };
       }
-      case 'kindness-layer':
-        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.name)}</strong></div>` };
-      case 'happiness-choropleth-layer': {
-        const hcName = obj.properties?.name ?? 'Unknown';
-        const hcCode = obj.properties?.['ISO3166-1-Alpha-2'];
-        const hcScore = hcCode ? this.happinessScores.get(hcCode as string) : undefined;
-        const hcScoreStr = hcScore != null ? hcScore.toFixed(1) : 'No data';
-        return { html: `<div class="deckgl-tooltip"><strong>${text(hcName)}</strong><br/>Happiness: ${hcScoreStr}/10${hcScore != null ? `<br/><span style="opacity:.7">${text(this.happinessSource)} (${this.happinessYear})</span>` : ''}</div>` };
-      }
       case 'cii-choropleth-layer': {
         const ciiName = obj.properties?.name ?? 'Unknown';
         const ciiCode = obj.properties?.['ISO3166-1-Alpha-2'];
@@ -4505,25 +3658,6 @@ export class DeckGLMap {
         if (!ciiEntry) return { html: `<div class="deckgl-tooltip"><strong>${text(ciiName)}</strong><br/><span style="opacity:.7">No CII data</span></div>` };
         const levelColor = DeckGLMap.CII_LEVEL_HEX[ciiEntry.level] ?? '#888';
         return { html: `<div class="deckgl-tooltip"><strong>${text(ciiName)}</strong><br/>CII: <span style="color:${levelColor};font-weight:600">${ciiEntry.score}/100</span><br/><span style="text-transform:capitalize;opacity:.7">${text(ciiEntry.level)}</span></div>` };
-      }
-      case 'resilience-choropleth-layer': {
-        const resilienceName = obj.properties?.name ?? 'Unknown';
-        const resilienceCode = obj.properties?.['ISO3166-1-Alpha-2'];
-        const resilienceEntry = resilienceCode ? this.resilienceScoresMap.get(resilienceCode as string) : undefined;
-        if (!resilienceEntry) {
-          return { html: `<div class="deckgl-tooltip"><strong>${text(resilienceName)}</strong><br/><span style="opacity:.7">No resilience data</span></div>` };
-        }
-        if (resilienceEntry.level === 'insufficient_data') {
-          return { html: `<div class="deckgl-tooltip"><strong>${text(resilienceName)}</strong><br/><span style="opacity:.7">Insufficient data</span></div>` };
-        }
-        const [red, green, blue] = RESILIENCE_CHOROPLETH_COLORS[resilienceEntry.level];
-        const levelColor = `rgb(${red}, ${green}, ${blue})`;
-        return {
-          html: `<div class="deckgl-tooltip"><strong>${text(resilienceName)}</strong><br/>Resilience: <span style="color:${levelColor};font-weight:600">${resilienceEntry.overallScore.toFixed(1)}/100</span><br/><span style="text-transform:capitalize;opacity:.7">${text(resilienceEntry.serverLevel)}</span>${resilienceEntry.lowConfidence ? '<br/><span style="opacity:.7">Low confidence</span>' : ''}</div>`,
-        };
-      }
-      case 'species-recovery-layer': {
-        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.commonName)}</strong><br/>${text(obj.recoveryZone?.name ?? obj.region)}<br/><span style="opacity:.7">Status: ${text(obj.recoveryStatus)}</span></div>` };
       }
       case 'renewable-installations-layer': {
         const riTypeLabel = obj.type ? String(obj.type).charAt(0).toUpperCase() + String(obj.type).slice(1) : 'Renewable';
@@ -4555,12 +3689,6 @@ export class DeckGLMap {
         imgHtml += '</div>';
         return { html: imgHtml };
       }
-      case 'webcam-layer': {
-        const label = 'count' in obj
-          ? `${obj.count} webcams`
-          : (obj.title || obj.name || 'Webcam');
-        return { html: `<div class="deckgl-tooltip"><strong>${text(label)}</strong></div>` };
-      }
       default:
         return null;
     }
@@ -4568,8 +3696,6 @@ export class DeckGLMap {
 
   private static readonly CHOROPLETH_LAYER_IDS = new Set([
     'cii-choropleth-layer',
-    'happiness-choropleth-layer',
-    'resilience-choropleth-layer',
   ]);
 
   private handleClick(info: PickingInfo): void {
@@ -4591,6 +3717,12 @@ export class DeckGLMap {
           this.onCountryClick({ lat, lon, code: country.code, name: country.name });
         }
       }
+      return;
+    }
+
+    if (info.layer?.id === 'pan-news-layer') {
+      const { lat, lon, code, name } = info.object as PanNewsPoint;
+      this.onCountryClick?.({ lat, lon, code, name });
       return;
     }
 
@@ -4746,17 +3878,8 @@ export class DeckGLMap {
       return;
     }
 
-    if (layerId === 'webcam-layer' && !('count' in info.object)) {
-      this.showWebcamClickPopup(info.object as WebcamEntry, info.x, info.y);
-      return;
-    }
-
     if (layerId === 'trade-routes-layer') {
       const segment = info.object as TradeRouteSegment;
-      if (!hasPremiumAccess(getAuthState())) {
-        trackGateHit('trade-arc-intel');
-        return;
-      }
       const waypoints = ROUTE_WAYPOINTS_MAP.get(segment.routeId) ?? [];
       this.popup.showRouteBreakdown(segment, waypoints, info.x, info.y);
       this.onTradeArcClick?.(segment, waypoints, info.x, info.y);
@@ -4776,9 +3899,6 @@ export class DeckGLMap {
       'pipelines-layer': 'pipeline',
       'earthquakes-layer': 'earthquake',
       'weather-layer': 'weather',
-      'outages-layer': 'outage',
-      'cyber-threats-layer': 'cyberThreat',
-      'iran-events-layer': 'iranEvent',
       'protests-layer': 'protest',
       'military-flights-layer': 'militaryFlight',
       'military-vessels-layer': 'militaryVessel',
@@ -4799,7 +3919,6 @@ export class DeckGLMap {
       'ports-layer': 'port',
       'flight-delays-layer': 'flight',
       'notam-overlay-layer': 'flight',
-      'aircraft-positions-layer': 'aircraft',
       'startup-hubs-layer': 'startupHub',
       'tech-hqs-layer': 'techHQ',
       'accelerators-layer': 'accelerator',
@@ -4808,9 +3927,6 @@ export class DeckGLMap {
       'apt-groups-layer': 'apt',
       'minerals-layer': 'mineral',
       'ais-disruptions-layer': 'ais',
-      'gps-jamming-layer': 'gpsJamming',
-      'cable-advisories-layer': 'cable-advisory',
-      'repair-ships-layer': 'repair-ship',
     };
 
     const popupType = layerToPopupType[layerId];
@@ -4825,26 +3941,9 @@ export class DeckGLMap {
       if (fullConflict) data = fullConflict;
     }
 
-    // Enrich iran events with related events from same location
-    if (popupType === 'iranEvent' && data.locationName) {
-      const clickedId = data.id;
-      const normalizedLoc = data.locationName.trim().toLowerCase();
-      const related = this.iranEvents
-        .filter(e => e.id !== clickedId && e.locationName && e.locationName.trim().toLowerCase() === normalizedLoc)
-        .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
-        .slice(0, 5);
-      data = { ...data, relatedEvents: related };
-    }
-
     // Get click coordinates relative to container
     const x = info.x ?? 0;
     const y = info.y ?? 0;
-
-    // Toggle flight trail on military flight click
-    if (popupType === 'militaryFlight') {
-      const hex = (data as MilitaryFlight).hexCode;
-      if (hex) this.toggleFlightTrail(hex);
-    }
 
     this.popup.show({
       type: popupType,
@@ -4852,82 +3951,6 @@ export class DeckGLMap {
       x,
       y,
     });
-
-    // Async Wingbits live enrichment for any aircraft popup
-    if (popupType === 'militaryFlight') {
-      const hexCode = (data as { hexCode?: string }).hexCode;
-      if (hexCode) this.popup.loadWingbitsLiveFlight(hexCode);
-    }
-    if (popupType === 'aircraft') {
-      const icao24 = (data as { icao24?: string }).icao24;
-      if (icao24) this.popup.loadWingbitsLiveFlight(icao24);
-    }
-  }
-
-  private async showWebcamClickPopup(webcam: WebcamEntry, x: number, y: number): Promise<void> {
-    // Remove any existing popup
-    this.container.querySelector('.deckgl-webcam-popup')?.remove();
-
-    const popup = document.createElement('div');
-    popup.className = 'deckgl-webcam-popup';
-    popup.style.position = 'absolute';
-    popup.style.left = x + 'px';
-    popup.style.top = y + 'px';
-    popup.style.zIndex = '1000';
-
-    const titleEl = document.createElement('div');
-    titleEl.className = 'deckgl-webcam-popup-title';
-    titleEl.textContent = webcam.title || webcam.webcamId || '';
-    popup.appendChild(titleEl);
-
-    const locationEl = document.createElement('div');
-    locationEl.className = 'deckgl-webcam-popup-location';
-    locationEl.textContent = webcam.country || '';
-    popup.appendChild(locationEl);
-
-    const id = webcam.webcamId;
-
-    // Fetch playerUrl for when user pins
-    const imageData = await fetchWebcamImage(id).catch(() => null);
-
-    const pinBtn = document.createElement('button');
-    pinBtn.className = 'webcam-pin-btn';
-    if (isPinned(id)) {
-      pinBtn.classList.add('webcam-pin-btn--pinned');
-      pinBtn.textContent = '\u{1F4CC} Pinned';
-      pinBtn.disabled = true;
-    } else {
-      pinBtn.textContent = '\u{1F4CC} Pin';
-      pinBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        pinWebcam({
-          webcamId: id,
-          title: webcam.title || imageData?.title || '',
-          lat: webcam.lat,
-          lng: webcam.lng,
-          category: webcam.category || 'other',
-          country: webcam.country || '',
-          playerUrl: imageData?.playerUrl || '',
-        });
-        pinBtn.classList.add('webcam-pin-btn--pinned');
-        pinBtn.textContent = '\u{1F4CC} Pinned';
-        pinBtn.disabled = true;
-      });
-    }
-    popup.appendChild(pinBtn);
-
-    const cleanup = () => {
-      popup.remove();
-      document.removeEventListener('click', closeHandler);
-      clearTimeout(autoDismiss);
-    };
-    const closeHandler = (e: MouseEvent) => {
-      if (!popup.contains(e.target as Node)) cleanup();
-    };
-    const autoDismiss = setTimeout(cleanup, 8000);
-    setTimeout(() => document.addEventListener('click', closeHandler), 0);
-
-    this.container.appendChild(popup);
   }
 
   // Utility methods
@@ -5031,12 +4054,10 @@ export class DeckGLMap {
     toggles.className = 'layer-toggles deckgl-layer-toggles';
 
     const layerDefs = getLayersForVariant((SITE_VARIANT || 'full') as MapVariant, 'flat');
-    const premiumUnlocked = hasPremiumAccess(getAuthState());
     const layerConfig = layerDefs.map(def => ({
       key: def.key,
       label: resolveLayerLabel(def, t),
       icon: def.icon,
-      premium: def.premium,
     }));
 
     toggles.innerHTML = `
@@ -5047,16 +4068,12 @@ export class DeckGLMap {
       </div>
       <input type="text" class="layer-search" placeholder="${t('components.deckgl.layerSearch')}" autocomplete="off" spellcheck="false" />
       <div class="toggle-list" style="max-height: 32vh; overflow-y: auto; scrollbar-width: thin;">
-        ${layerConfig.map(({ key, label, icon, premium }) => {
-          const isLocked = premium === 'locked' && !premiumUnlocked;
-          const isEnhanced = premium === 'enhanced' && !premiumUnlocked;
-          return `
-          <label class="layer-toggle${isLocked ? ' layer-toggle-locked' : ''}" data-layer="${key}">
-            <input type="checkbox" ${this.state.layers[key as keyof MapLayers] ? 'checked' : ''}${isLocked ? ' disabled' : ''}>
+        ${layerConfig.map(({ key, label, icon }) => `
+          <label class="layer-toggle" data-layer="${key}">
+            <input type="checkbox" ${this.state.layers[key as keyof MapLayers] ? 'checked' : ''}>
             <span class="toggle-icon">${icon}</span>
-            <span class="toggle-label">${label}${isLocked ? ' \uD83D\uDD12' : ''}${isEnhanced ? ' <span class="layer-pro-badge">PRO</span>' : ''}</span>
-          </label>`;
-        }).join('')}
+            <span class="toggle-label">${label}</span>
+          </label>`).join('')}
       </div>
     `;
 
@@ -5077,37 +4094,6 @@ export class DeckGLMap {
       (this.container as HTMLElement).style.setProperty('position', 'relative', 'important');
     }
 
-    // Unlock premium layers when Pro status resolves. Pro can come from EITHER:
-    //   1. Clerk role === 'pro' (subscribeAuthState fires on Clerk changes)
-    //   2. Convex entitlement tier >= 1 (onEntitlementChange fires on Convex changes)
-    // Subscribing to BOTH covers Dodo subscribers whose Pro flag arrives via
-    // Convex (NOT via Clerk role). User-reported on energy.worldmonitor.app:
-    // "Pro Monthly" in settings UI but Resilience layer still showed the lock
-    // because subscribeAuthState alone never fires on Convex transitions.
-    //
-    // Whichever signal resolves Pro first does the unlock; the other becomes
-    // a no-op (early-return when not Pro; no-op .remove on already-removed
-    // class). queueMicrotask defers self-unsubscribe so both _unsubscribe*
-    // assignments complete before the unsubscribe runs. Greptile P2 fix:
-    // single helper instead of duplicated callback bodies.
-    const unlockIfPro = (): void => {
-      if (!hasPremiumAccess(getAuthState())) return;
-      toggles.querySelectorAll('.layer-toggle-locked').forEach(label => {
-        label.classList.remove('layer-toggle-locked');
-        const input = label.querySelector('input') as HTMLInputElement | null;
-        if (input) input.disabled = false;
-        const labelSpan = label.querySelector('.toggle-label');
-        if (labelSpan) labelSpan.textContent = labelSpan.textContent!.replace(' \uD83D\uDD12', '');
-      });
-      queueMicrotask(() => {
-        this._unsubscribeAuthState?.();
-        this._unsubscribeAuthState = null;
-        this._unsubscribeEntitlement?.();
-        this._unsubscribeEntitlement = null;
-      });
-    };
-    this._unsubscribeAuthState = subscribeAuthState(() => unlockIfPro());
-    this._unsubscribeEntitlement = onEntitlementChange(() => unlockIfPro());
 
     // Bind toggle events
     toggles.querySelectorAll('.layer-toggle input').forEach(input => {
@@ -5116,23 +4102,10 @@ export class DeckGLMap {
         if (layer) {
           const enabled = (input as HTMLInputElement).checked;
           const prevRadar = this.state.layers.weather;
-          const prevCyber = this.state.layers.cyberThreats;
-          if (enabled && (layer === 'resilienceScore' || layer === 'ciiChoropleth')) {
-            const conflictingLayer = layer === 'resilienceScore' ? 'ciiChoropleth' : 'resilienceScore';
-            if (this.state.layers[conflictingLayer]) {
-              this.state.layers[conflictingLayer] = false;
-              const conflictingToggle = this.container.querySelector(`.layer-toggle[data-layer="${conflictingLayer}"] input`) as HTMLInputElement | null;
-              if (conflictingToggle) conflictingToggle.checked = false;
-              this.setLayerReady(conflictingLayer, false);
-              this.onLayerChange?.(conflictingLayer, false, 'programmatic');
-            }
-          }
           this.state.layers[layer] = enabled;
           if (layer === 'military' && !enabled) this.clearFlightTrails();
-          if (layer === 'flights') this.manageAircraftTimer(enabled);
           if (this.state.layers.weather && !prevRadar) this.startWeatherRadar();
           else if (!this.state.layers.weather && prevRadar) this.stopWeatherRadar();
-          if (this.state.layers.cyberThreats && !prevCyber && !this.aptGroupsLoaded) this.loadAptGroups();
           this.render();
           this.updateLegend();
           this.onLayerChange?.(layer, enabled, 'user');
@@ -5343,13 +4316,6 @@ export class DeckGLMap {
     };
 
     const isLight = getCurrentTheme() === 'light';
-    const resilienceLegendItems: { shape: string; label: string; layerKey: keyof MapLayers }[] = [
-      { shape: shapes.square('rgb(239, 68, 68)'), label: 'Resilience: Very Low', layerKey: 'resilienceScore' },
-      { shape: shapes.square('rgb(249, 115, 22)'), label: 'Resilience: Low', layerKey: 'resilienceScore' },
-      { shape: shapes.square('rgb(234, 179, 8)'), label: 'Resilience: Moderate', layerKey: 'resilienceScore' },
-      { shape: shapes.square('rgb(132, 204, 22)'), label: 'Resilience: High', layerKey: 'resilienceScore' },
-      { shape: shapes.square('rgb(34, 197, 94)'), label: 'Resilience: Very High', layerKey: 'resilienceScore' },
-    ];
     const legendItems: { shape: string; label: string; layerKey: keyof MapLayers }[] = SITE_VARIANT === 'tech'
       ? [
         { shape: shapes.circle(isLight ? 'rgb(22, 163, 74)' : 'rgb(0, 255, 150)'), label: t('components.deckgl.legend.startupHub'), layerKey: 'startupHubs' },
@@ -5360,7 +4326,6 @@ export class DeckGLMap {
         { shape: shapes.circle('rgb(231, 76, 60)'), label: t('components.deckgl.legend.diseaseAlert'), layerKey: 'diseaseOutbreaks' },
         { shape: shapes.circle('rgb(230, 126, 34)'), label: t('components.deckgl.legend.diseaseWarning'), layerKey: 'diseaseOutbreaks' },
         { shape: shapes.circle('rgb(241, 196, 15)'), label: t('components.deckgl.legend.diseaseWatch'), layerKey: 'diseaseOutbreaks' },
-        ...resilienceLegendItems,
       ]
       : SITE_VARIANT === 'finance'
         ? [
@@ -5372,7 +4337,6 @@ export class DeckGLMap {
           { shape: shapes.circle('rgb(231, 76, 60)'), label: t('components.deckgl.legend.diseaseAlert'), layerKey: 'diseaseOutbreaks' },
           { shape: shapes.circle('rgb(230, 126, 34)'), label: t('components.deckgl.legend.diseaseWarning'), layerKey: 'diseaseOutbreaks' },
           { shape: shapes.circle('rgb(241, 196, 15)'), label: t('components.deckgl.legend.diseaseWatch'), layerKey: 'diseaseOutbreaks' },
-          ...resilienceLegendItems,
         ]
         : SITE_VARIANT === 'commodity'
             ? [
@@ -5385,12 +4349,12 @@ export class DeckGLMap {
               { shape: shapes.circle('rgb(231, 76, 60)'), label: t('components.deckgl.legend.diseaseAlert'), layerKey: 'diseaseOutbreaks' },
               { shape: shapes.circle('rgb(230, 126, 34)'), label: t('components.deckgl.legend.diseaseWarning'), layerKey: 'diseaseOutbreaks' },
               { shape: shapes.circle('rgb(241, 196, 15)'), label: t('components.deckgl.legend.diseaseWatch'), layerKey: 'diseaseOutbreaks' },
-              ...resilienceLegendItems,
             ]
             : [
               { shape: shapes.circle('rgb(255, 68, 68)'), label: t('components.deckgl.legend.highAlert'), layerKey: 'hotspots' },
               { shape: shapes.circle('rgb(255, 165, 0)'), label: t('components.deckgl.legend.elevated'), layerKey: 'hotspots' },
               { shape: shapes.circle(isLight ? 'rgb(180, 120, 0)' : 'rgb(255, 255, 0)'), label: t('components.deckgl.legend.monitoring'), layerKey: 'hotspots' },
+              { shape: shapes.circle('rgb(127, 217, 232)'), label: t('components.deckgl.layers.panNews'), layerKey: 'panNews' },
               { shape: shapes.circle('rgb(255, 100, 100)'), label: t('components.deckgl.legend.conflict'), layerKey: 'conflicts' },
               { shape: shapes.triangle('rgb(68, 136, 255)'), label: t('components.deckgl.legend.base'), layerKey: 'bases' },
               { shape: shapes.hexagon(isLight ? 'rgb(180, 120, 0)' : 'rgb(255, 220, 0)'), label: t('components.deckgl.legend.nuclear'), layerKey: 'nuclear' },
@@ -5399,7 +4363,6 @@ export class DeckGLMap {
               { shape: shapes.circle('rgb(231, 76, 60)'), label: t('components.deckgl.legend.diseaseAlert'), layerKey: 'diseaseOutbreaks' },
               { shape: shapes.circle('rgb(230, 126, 34)'), label: t('components.deckgl.legend.diseaseWarning'), layerKey: 'diseaseOutbreaks' },
               { shape: shapes.circle('rgb(241, 196, 15)'), label: t('components.deckgl.legend.diseaseWatch'), layerKey: 'diseaseOutbreaks' },
-              ...resilienceLegendItems,
             ];
 
     legend.innerHTML = `
@@ -5583,13 +4546,10 @@ export class DeckGLMap {
 
   public setLayers(layers: MapLayers): void {
     const prevRadar = this.state.layers.weather;
-    const prevCyber = this.state.layers.cyberThreats;
-    this.state.layers = normalizeExclusiveChoropleths(layers, this.state.layers);
+    this.state.layers = { ...layers };
     if (!this.state.layers.military) this.clearFlightTrails();
-    this.manageAircraftTimer(this.state.layers.flights);
     if (this.state.layers.weather && !prevRadar) this.startWeatherRadar();
     else if (!this.state.layers.weather && prevRadar) this.stopWeatherRadar();
-    if (this.state.layers.cyberThreats && !prevCyber && !this.aptGroupsLoaded) this.loadAptGroups();
     this.render(); // Debounced
     this.updateLegend();
 
@@ -5686,18 +4646,6 @@ export class DeckGLMap {
 
   private createTradeRoutesLayer(): ArcLayer<TradeRouteSegment> {
     const active: [number, number, number, number] = getCurrentTheme() === 'light' ? [30, 100, 180, 200] : [100, 200, 255, 160];
-    const disrupted: [number, number, number, number] = getCurrentTheme() === 'light' ? [200, 40, 40, 220] : [255, 80, 80, 200];
-    const highRisk: [number, number, number, number] = getCurrentTheme() === 'light' ? [200, 140, 20, 200] : [255, 180, 50, 180];
-    const scenario: [number, number, number, number] = getCurrentTheme() === 'light' ? [220, 100, 20, 230] : [255, 140, 50, 210];
-    const colorFor = (status: string): [number, number, number, number] =>
-      status === 'disrupted' ? disrupted : status === 'high_risk' ? highRisk : active;
-
-    // When a scenario is active, override colors for routes that transit disrupted chokepoints.
-    // ROUTE_WAYPOINTS_MAP is module-level so getColor() is O(1) per segment instead of O(n) per frame.
-    const scenarioDisrupted = this.scenarioState
-      ? new Set(this.scenarioState.disruptedChokepointIds)
-      : null;
-
     const hlActive = this.highlightedRouteIds.size > 0;
     const hlIds = this.highlightedRouteIds;
 
@@ -5705,23 +4653,7 @@ export class DeckGLMap {
       [c[0], c[1], c[2], 40];
 
     const getColor = (d: TradeRouteSegment): [number, number, number, number] => {
-      let base: [number, number, number, number];
-      if (scenarioDisrupted && scenarioDisrupted.size > 0) {
-        const waypoints = ROUTE_WAYPOINTS_MAP.get(d.routeId);
-        if (waypoints && waypoints.some(wp => scenarioDisrupted.has(wp))) {
-          base = scenario;
-        } else if (!hasPremiumAccess(getAuthState())) {
-          base = active;
-        } else {
-          base = colorFor(d.status);
-        }
-      } else if (!hasPremiumAccess(getAuthState())) {
-        base = active;
-      } else {
-        base = colorFor(d.status);
-      }
-      if (hlActive && !hlIds.has(d.routeId)) return dimColor(base);
-      return base;
+      return hlActive && !hlIds.has(d.routeId) ? dimColor(active) : active;
     };
 
     return new ArcLayer<TradeRouteSegment>({
@@ -5744,38 +4676,11 @@ export class DeckGLMap {
 
   private buildTradeTrips(): void {
     const activeColor: [number, number, number, number] = [100, 200, 255, 140];
-    const disruptedColor: [number, number, number, number] = [255, 80, 80, 180];
-    const highRiskColor: [number, number, number, number] = [255, 180, 50, 160];
-    const scenarioColor: [number, number, number, number] = [255, 140, 50, 170];
-
-    const isPremium = hasPremiumAccess(getAuthState());
-
-    const scenarioDisrupted = this.scenarioState
-      ? new Set(this.scenarioState.disruptedChokepointIds)
-      : null;
-
     const hlActive = this.highlightedRouteIds.size > 0;
     const hlIds = this.highlightedRouteIds;
 
-    const colorForRoute = (routeId: string, status: string): [number, number, number, number] => {
-      let base: [number, number, number, number];
-      if (scenarioDisrupted && scenarioDisrupted.size > 0) {
-        const waypoints = ROUTE_WAYPOINTS_MAP.get(routeId);
-        if (waypoints && waypoints.some(wp => scenarioDisrupted.has(wp))) {
-          base = scenarioColor;
-        } else if (!isPremium) {
-          base = activeColor;
-        } else {
-          base = status === 'disrupted' ? disruptedColor : status === 'high_risk' ? highRiskColor : activeColor;
-        }
-      } else if (!isPremium) {
-        base = activeColor;
-      } else {
-        base = status === 'disrupted' ? disruptedColor : status === 'high_risk' ? highRiskColor : activeColor;
-      }
-      if (hlActive && !hlIds.has(routeId)) return [base[0], base[1], base[2], 40];
-      return base;
-    };
+    const colorForRoute = (routeId: string): [number, number, number, number] =>
+      hlActive && !hlIds.has(routeId) ? [activeColor[0], activeColor[1], activeColor[2], 40] : activeColor;
 
     const widthFor = (category: string): number =>
       category === 'energy' ? 4 : category === 'container' ? 2.5 : 2;
@@ -5815,7 +4720,7 @@ export class DeckGLMap {
       trips.push({
         path: fullPath,
         timestamps,
-        color: colorForRoute(first.routeId, first.status),
+        color: colorForRoute(first.routeId),
         width: widthFor(first.category),
       });
     }
@@ -5900,10 +4805,7 @@ export class DeckGLMap {
     }
     this.highlightedMarkers = STRATEGIC_WATERWAYS
       .filter(w => cpIds.has(w.id))
-      .map(w => {
-        const score = this.storedChokepointData?.chokepoints?.find(cp => cp.id === w.id)?.disruptionScore ?? 0;
-        return { id: w.id, lon: w.lon, lat: w.lat, name: w.name, score };
-      });
+      .map(w => ({ id: w.id, lon: w.lon, lat: w.lat, name: w.name }));
   }
 
   private createHighlightedChokepointMarkers(): ScatterplotLayer | null {
@@ -5915,42 +4817,17 @@ export class DeckGLMap {
       id: 'highlighted-chokepoint-markers',
       data: this.highlightedMarkers,
       getPosition: (d: HighlightedMarker) => [d.lon, d.lat],
-      getRadius: (d: HighlightedMarker) => (d.score >= 70 ? 12000 : d.score > 30 ? 10000 : 8000) * pulse,
-      getFillColor: (d: HighlightedMarker) => d.score >= 70
-        ? [255, 60, 60, 180] as [number, number, number, number]
-        : d.score > 30
-          ? [255, 180, 50, 160] as [number, number, number, number]
-          : [60, 200, 120, 140] as [number, number, number, number],
+      getRadius: 9000 * pulse,
+      getFillColor: [60, 200, 120, 140],
       radiusUnits: 'meters' as const,
       pickable: false,
       stroked: true,
-      getLineColor: (d: HighlightedMarker) => d.score >= 70
-        ? [255, 80, 80, 255] as [number, number, number, number]
-        : d.score > 30
-          ? [255, 200, 80, 255] as [number, number, number, number]
-          : [80, 220, 140, 255] as [number, number, number, number],
+      getLineColor: [80, 220, 140, 255],
       getLineWidth: 2,
       lineWidthUnits: 'pixels' as const,
       updateTriggers: {
         getRadius: [this.tradeAnimationTime],
-        getFillColor: [this.storedChokepointData],
       },
-    });
-  }
-
-  private createBypassArcsLayer(): ArcLayer | null {
-    if (this.bypassArcData.length === 0) return null;
-    return new ArcLayer({
-      id: 'bypass-arcs-layer',
-      data: this.bypassArcData,
-      getSourcePosition: (d: BypassArcDatum) => d.source,
-      getTargetPosition: (d: BypassArcDatum) => d.target,
-      getSourceColor: [60, 200, 120, 160],
-      getTargetColor: [60, 200, 120, 160],
-      getWidth: 3,
-      widthMinPixels: 2,
-      greatCircle: true,
-      pickable: false,
     });
   }
 
@@ -6047,46 +4924,9 @@ export class DeckGLMap {
     this.render();
   }
 
-  public setOutages(outages: InternetOutage[]): void {
-    this.outages = outages;
-    this.render();
-  }
-
-  public setTrafficAnomalies(anomalies: ProtoTrafficAnomaly[]): void {
-    this.trafficAnomalies = anomalies;
-    this.render();
-  }
-
-  public setDdosLocations(hits: DdosLocationHit[]): void {
-    this.ddosLocations = hits;
-    this.render();
-  }
-
-  public setCyberThreats(threats: CyberThreat[]): void {
-    this.cyberThreats = threats;
-    this.render();
-  }
-
-  public setIranEvents(events: IranEvent[]): void {
-    this.iranEvents = events;
-    this.render();
-  }
-
   public setAisData(disruptions: AisDisruptionEvent[], density: AisDensityZone[]): void {
     this.aisDisruptions = disruptions;
     this.aisDensity = density;
-    this.render();
-  }
-
-  public setCableActivity(advisories: CableAdvisory[], repairShips: RepairShip[]): void {
-    this.cableAdvisories = advisories;
-    this.repairShips = repairShips;
-    this.render();
-  }
-
-  public setCableHealth(healthMap: Record<string, CableHealthRecord>): void {
-    this.healthByCableId = healthMap;
-    this.layerCache.delete('cables-layer');
     this.render();
   }
 
@@ -6099,11 +4939,6 @@ export class DeckGLMap {
 
   public setFlightDelays(delays: AirportDelayAlert[]): void {
     this.flightDelays = delays;
-    this.render();
-  }
-
-  public setAircraftPositions(positions: PositionSample[]): void {
-    this.aircraftPositions = positions;
     this.render();
   }
 
@@ -6150,93 +4985,6 @@ export class DeckGLMap {
     this.render();
   }
 
-  private fetchServerBases(): void {
-    if (!this.maplibreMap) return;
-    const mapLayers = this.state.layers;
-    if (!mapLayers.bases) return;
-    const zoom = this.maplibreMap.getZoom();
-    if (zoom < 3) return;
-    const bounds = this.maplibreMap.getBounds();
-    const sw = bounds.getSouthWest();
-    const ne = bounds.getNorthEast();
-    fetchMilitaryBases(sw.lat, sw.lng, ne.lat, ne.lng, zoom).then((result) => {
-      if (!result) return;
-      this.serverBases = result.bases;
-      this.serverBaseClusters = result.clusters;
-      this.serverBasesLoaded = true;
-      this.render();
-    }).catch((err) => {
-      console.error('[bases] fetch error', err);
-    });
-  }
-
-  private manageAircraftTimer(enabled: boolean): void {
-    if (enabled) {
-      if (!this.aircraftFetchTimer) {
-        this.aircraftFetchTimer = setInterval(() => {
-          this.lastAircraftFetchCenter = null; // force refresh on poll
-          this.fetchViewportAircraft();
-        }, 120_000); // Match server cache TTL (120s anonymous OpenSky tier)
-        this.debouncedFetchAircraft();
-      }
-    } else {
-      if (this.aircraftFetchTimer) {
-        clearInterval(this.aircraftFetchTimer);
-        this.aircraftFetchTimer = null;
-      }
-      this.aircraftPositions = [];
-    }
-  }
-
-  private hasAircraftViewportChanged(): boolean {
-    if (!this.maplibreMap) return false;
-    if (!this.lastAircraftFetchCenter) return true;
-    const center = this.maplibreMap.getCenter();
-    const zoom = this.maplibreMap.getZoom();
-    if (Math.abs(zoom - this.lastAircraftFetchZoom) >= 1) return true;
-    const [prevLng, prevLat] = this.lastAircraftFetchCenter;
-    // Threshold scales with zoom — higher zoom = smaller movement triggers fetch
-    const threshold = Math.max(0.1, 2 / 2 ** Math.max(0, zoom - 3));
-    return Math.abs(center.lat - prevLat) > threshold || Math.abs(center.lng - prevLng) > threshold;
-  }
-
-  private fetchViewportAircraft(): void {
-    if (!this.maplibreMap) return;
-    if (!this.state.layers.flights) return;
-    const zoom = this.maplibreMap.getZoom();
-    if (zoom < 2) {
-      if (this.aircraftPositions.length > 0) {
-        this.aircraftPositions = [];
-        this.render();
-      }
-      return;
-    }
-    if (!this.hasAircraftViewportChanged()) return;
-    const bounds = this.maplibreMap.getBounds();
-    const sw = bounds.getSouthWest();
-    const ne = bounds.getNorthEast();
-    const seq = ++this.aircraftFetchSeq;
-    this.setLayerLoading('flights', true);
-    fetchAircraftPositions({
-      swLat: sw.lat, swLon: sw.lng,
-      neLat: ne.lat, neLon: ne.lng,
-    }).then((positions) => {
-      if (seq !== this.aircraftFetchSeq) return; // discard stale response
-      this.aircraftPositions = positions;
-      this.onAircraftPositionsUpdate?.(positions);
-      const center = this.maplibreMap?.getCenter();
-      if (center) {
-        this.lastAircraftFetchCenter = [center.lng, center.lat];
-        this.lastAircraftFetchZoom = this.maplibreMap!.getZoom();
-      }
-      this.setLayerReady('flights', positions.length > 0);
-      this.render();
-    }).catch((err) => {
-      console.error('[aircraft] fetch error', err);
-      this.setLayerLoading('flights', false);
-    });
-  }
-
   public setNaturalEvents(events: NaturalEvent[]): void {
     this.naturalEvents = events;
     this.render();
@@ -6273,13 +5021,17 @@ export class DeckGLMap {
     this.render();
   }
 
-  public setWebcams(markers: Array<WebcamEntry | WebcamCluster>): void {
-    this.webcamData = markers;
-    this.render();
-  }
-
-  public setGpsJamming(hexes: GpsJamHex[]): void {
-    this.gpsJammingHexes = hexes;
+  public setPanNews(articles: PanArticle[]): void {
+    const byCountry = new Map<string, PanNewsPoint>();
+    for (const article of articles) {
+      for (const code of article.countries) {
+        const known = byCountry.get(code);
+        if (known) { known.articles.push(article); continue; }
+        const centroid = getCountryCentroid(code);
+        if (centroid) byCountry.set(code, { code, name: getCountryNameByCode(code) ?? code, lat: centroid.lat, lon: centroid.lon, articles: [article] });
+      }
+    }
+    this.panNews = [...byCountry.values()].sort((a, b) => b.articles.length - a.articles.length);
     this.render();
   }
 
@@ -6304,49 +5056,6 @@ export class DeckGLMap {
     this.syncPulseAnimation(now);
   }
 
-  public setPositiveEvents(events: PositiveGeoEvent[]): void {
-    this.positiveEvents = events;
-    this.syncPulseAnimation();
-    this.render();
-  }
-
-  public setKindnessData(points: KindnessPoint[]): void {
-    this.kindnessPoints = points;
-    this.syncPulseAnimation();
-    this.render();
-  }
-
-  public setChokepointData(data: GetChokepointStatusResponse | null): void {
-    this.popup.setChokepointData(data);
-    this.storedChokepointData = data;
-    this.rebuildHighlightedMarkers();
-    if (this.storedChokepointData) this.refreshTradeRouteStatus(this.storedChokepointData);
-  }
-
-  private refreshTradeRouteStatus(data: GetChokepointStatusResponse): void {
-    const scoreMap = new Map(data.chokepoints.map(cp => [cp.id, cp.disruptionScore ?? 0]));
-    const initialSegments = resolveTradeRouteSegments();
-    this.tradeRouteSegments = initialSegments.map(seg => {
-      const waypoints = ROUTE_WAYPOINTS_MAP.get(seg.routeId) ?? [];
-      const maxScore = waypoints.reduce((max, id) => Math.max(max, scoreMap.get(id) ?? 0), 0);
-      const status: TradeRouteStatus = maxScore >= 70 ? 'disrupted' : maxScore > 30 ? 'high_risk' : 'active';
-      return { ...seg, status };
-    });
-    this.buildTradeTrips();
-    this.render();
-  }
-
-  /**
-   * Activate or deactivate a scenario visual overlay.
-   * When active, trade route arcs transiting disrupted chokepoints shift to
-   * an orange scenario color. Pass null to restore normal colors.
-   */
-  public setScenarioState(state: ScenarioVisualState | null): void {
-    this.scenarioState = state;
-    this.affectedIso2Set = new Set(state?.affectedIso2s ?? []);
-    this.buildTradeTrips();
-    this.render();
-  }
 
   public highlightRoute(routeIds: string[]): void {
     this.highlightedRouteIds = new Set(routeIds);
@@ -6360,20 +5069,6 @@ export class DeckGLMap {
     this.highlightedRouteIds.clear();
     this.rebuildHighlightedMarkers();
     this.buildTradeTrips();
-    this.render();
-  }
-
-  public setBypassRoutes(corridors: Array<{fromPort: [number, number]; toPort: [number, number]}>): void {
-    this.bypassArcData = corridors.map(c => ({
-      source: c.fromPort,
-      target: c.toPort,
-    }));
-    this.render();
-  }
-
-  public clearBypassRoutes(): void {
-    if (this.bypassArcData.length === 0) return;
-    this.bypassArcData = [];
     this.render();
   }
 
@@ -6403,35 +5098,9 @@ export class DeckGLMap {
     });
   }
 
-  public setHappinessScores(data: HappinessData): void {
-    this.happinessScores = data.scores;
-    this.happinessYear = data.year;
-    this.happinessSource = data.source;
-    this.render();
-  }
-
   public setCIIScores(scores: Array<{ code: string; score: number; level: string }>): void {
     this.ciiScoresMap = new Map(scores.map(s => [s.code, { score: s.score, level: s.level }]));
     this.ciiScoresVersion++;
-    this.render();
-  }
-
-  public setResilienceRanking(items: ResilienceRankingItem[], greyedOut: ResilienceRankingItem[] = []): void {
-    this.resilienceScoresMap = buildResilienceChoroplethMap(items, greyedOut);
-    this.resilienceScoresVersion++;
-    this.render();
-  }
-
-  public setSpeciesRecoveryZones(species: SpeciesRecovery[]): void {
-    this.speciesRecoveryZones = species.filter(
-      (s): s is SpeciesRecovery & { recoveryZone: { name: string; lat: number; lon: number } } =>
-        s.recoveryZone != null
-    );
-    this.render();
-  }
-
-  public setRenewableInstallations(installations: RenewableInstallation[]): void {
-    this.renewableInstallations = installations;
     this.render();
   }
 
@@ -6462,7 +5131,7 @@ export class DeckGLMap {
       const matchCount = matchCounts.get(h.id) || 0;
       // Calculate a simple velocity metric (matches per hour normalized)
       const velocity = matchCount > 0 ? matchCount / 2 : 0; // 2 hour window
-      updateHotspotEscalation(h.id, matchCount, h.hasBreaking || false, velocity);
+      updateHotspotEscalation(h.id, matchCount, h.hasBreaking, velocity);
     });
 
     this.render();
@@ -6554,10 +5223,6 @@ export class DeckGLMap {
     this.onStateChange = callback;
   }
 
-  public setOnAircraftPositionsUpdate(callback: (positions: PositionSample[]) => void): void {
-    this.onAircraftPositionsUpdate = callback;
-  }
-
   public getHotspotLevels(): Record<string, string> {
     const levels: Record<string, string> = {};
     this.hotspots.forEach(h => {
@@ -6641,25 +5306,10 @@ export class DeckGLMap {
   // Enable layer programmatically
   public enableLayer(layer: keyof MapLayers): void {
     if (!this.state.layers[layer]) {
-      if (layer === 'resilienceScore' && this.state.layers.ciiChoropleth) {
-        this.state.layers.ciiChoropleth = false;
-        const ciiToggle = this.container.querySelector(`.layer-toggle[data-layer="ciiChoropleth"] input`) as HTMLInputElement | null;
-        if (ciiToggle) ciiToggle.checked = false;
-        this.setLayerReady('ciiChoropleth', false);
-        this.onLayerChange?.('ciiChoropleth', false, 'programmatic');
-      } else if (layer === 'ciiChoropleth' && this.state.layers.resilienceScore) {
-        this.state.layers.resilienceScore = false;
-        const resilienceToggle = this.container.querySelector(`.layer-toggle[data-layer="resilienceScore"] input`) as HTMLInputElement | null;
-        if (resilienceToggle) resilienceToggle.checked = false;
-        this.setLayerReady('resilienceScore', false);
-        this.onLayerChange?.('resilienceScore', false, 'programmatic');
-      }
-      this.state.layers[layer] = true;
+        this.state.layers[layer] = true;
       const toggle = this.container.querySelector(`.layer-toggle[data-layer="${layer}"] input`) as HTMLInputElement;
       if (toggle) toggle.checked = true;
       if (layer === 'weather') this.startWeatherRadar();
-      if (layer === 'cyberThreats' && !this.aptGroupsLoaded) this.loadAptGroups();
-      if (layer === 'flights') this.manageAircraftTimer(true);
       this.render();
       this.updateLegend();
       this.onLayerChange?.(layer, true, 'programmatic');
@@ -6670,29 +5320,12 @@ export class DeckGLMap {
   // Toggle layer on/off programmatically
   public toggleLayer(layer: keyof MapLayers): void {
     const prevRadar = this.state.layers.weather;
-    const prevCyber = this.state.layers.cyberThreats;
-    const nextEnabled = !this.state.layers[layer];
-    if (nextEnabled && layer === 'resilienceScore' && this.state.layers.ciiChoropleth) {
-      this.state.layers.ciiChoropleth = false;
-      const ciiToggle = this.container.querySelector(`.layer-toggle[data-layer="ciiChoropleth"] input`) as HTMLInputElement | null;
-      if (ciiToggle) ciiToggle.checked = false;
-      this.setLayerReady('ciiChoropleth', false);
-      this.onLayerChange?.('ciiChoropleth', false, 'programmatic');
-    } else if (nextEnabled && layer === 'ciiChoropleth' && this.state.layers.resilienceScore) {
-      this.state.layers.resilienceScore = false;
-      const resilienceToggle = this.container.querySelector(`.layer-toggle[data-layer="resilienceScore"] input`) as HTMLInputElement | null;
-      if (resilienceToggle) resilienceToggle.checked = false;
-      this.setLayerReady('resilienceScore', false);
-      this.onLayerChange?.('resilienceScore', false, 'programmatic');
-    }
     this.state.layers[layer] = !this.state.layers[layer];
     if (layer === 'military' && !this.state.layers[layer]) this.clearFlightTrails();
     const toggle = this.container.querySelector(`.layer-toggle[data-layer="${layer}"] input`) as HTMLInputElement;
     if (toggle) toggle.checked = this.state.layers[layer];
     if (this.state.layers.weather && !prevRadar) this.startWeatherRadar();
     else if (!this.state.layers.weather && prevRadar) this.stopWeatherRadar();
-    if (this.state.layers.cyberThreats && !prevCyber && !this.aptGroupsLoaded) this.loadAptGroups();
-    if (layer === 'flights') this.manageAircraftTimer(this.state.layers.flights);
     this.render();
     this.updateLegend();
     this.onLayerChange?.(layer, this.state.layers[layer], 'programmatic');
@@ -6746,7 +5379,7 @@ export class DeckGLMap {
   }
 
   public triggerBaseClick(id: string): void {
-    const base = this.serverBases.find(b => b.id === id) || MILITARY_BASES.find(b => b.id === id);
+    const base = MILITARY_BASES.find(b => b.id === id);
     if (base) {
       const screenPos = this.projectToScreen(base.lat, base.lon);
       const { x, y } = screenPos || this.getContainerCenter();
@@ -7074,9 +5707,7 @@ export class DeckGLMap {
     if (!this.maplibreMap) return;
     const provider = getMapProvider();
     const mapTheme = getMapTheme(provider);
-    const style = isHappyVariant
-      ? (getCurrentTheme() === 'light' ? HAPPY_LIGHT_STYLE : HAPPY_DARK_STYLE)
-      : (this.usedFallbackStyle && provider === 'auto')
+    const style = (this.usedFallbackStyle && provider === 'auto')
         ? (isLightMapTheme(mapTheme) ? FALLBACK_LIGHT_STYLE : FALLBACK_DARK_STYLE)
         : getStyleForProvider(provider, mapTheme);
     if (this.countryPulseRaf) { cancelAnimationFrame(this.countryPulseRaf); this.countryPulseRaf = null; }
@@ -7090,7 +5721,7 @@ export class DeckGLMap {
       this.updateCountryLayerPaint(paintTheme);
       this.render();
     });
-    if (!isHappyVariant && provider !== 'openfreemap' && !this.usedFallbackStyle) {
+    if (provider !== 'openfreemap' && !this.usedFallbackStyle) {
       this.monitorTileLoading(mapTheme);
     }
   }
@@ -7178,15 +5809,9 @@ export class DeckGLMap {
     this.stopTradeAnimation();
     this.activeFlightTrails.clear();
     this.clearTrailsBtn = null;
-    this._unsubscribeAuthState?.();
-    this._unsubscribeAuthState = null;
-    this._unsubscribeEntitlement?.();
-    this._unsubscribeEntitlement = null;
     window.removeEventListener('theme-changed', this.handleThemeChange);
     window.removeEventListener('map-theme-changed', this.handleMapThemeChange);
     this.debouncedRebuildLayers.cancel();
-    this.debouncedFetchBases.cancel();
-    this.debouncedFetchAircraft.cancel();
     this.rafUpdateLayers.cancel();
 
     if (this.renderRafId !== null) {
@@ -7211,11 +5836,6 @@ export class DeckGLMap {
     this.stopPulseAnimation();
     this.stopDayNightTimer();
     this.stopWeatherRadar();
-    if (this.aircraftFetchTimer) {
-      clearInterval(this.aircraftFetchTimer);
-      this.aircraftFetchTimer = null;
-    }
-    this.stopLiveTankersLoop();
 
 
     this.layerCache.clear();

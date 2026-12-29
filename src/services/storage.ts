@@ -183,12 +183,6 @@ export function calculateDeviation(current: number, baseline: BaselineEntry): {
   };
 }
 
-export async function getAllBaselines(): Promise<BaselineEntry[]> {
-  return (await withTransaction<BaselineEntry[]>(
-    'baselines', 'readonly', (store) => store.getAll(), true,
-  )) || [];
-}
-
 // Snapshot types and functions
 export interface DashboardSnapshot {
   timestamp: number;
@@ -200,12 +194,6 @@ export interface DashboardSnapshot {
 
 const SNAPSHOT_RETENTION_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-export async function saveSnapshot(snapshot: DashboardSnapshot): Promise<void> {
-  await withTransaction<void>(
-    'snapshots', 'readwrite', (store) => { store.put(snapshot); }, false,
-  );
-}
 
 export async function getSnapshots(fromTime?: number, toTime?: number): Promise<DashboardSnapshot[]> {
   const from = fromTime ?? Date.now() - SNAPSHOT_RETENTION_DAYS * DAY_MS;
@@ -225,26 +213,6 @@ export async function getSnapshotAt(timestamp: number): Promise<DashboardSnapsho
   // Find closest snapshot to requested time
   return snapshots.reduce((closest, snap) =>
     Math.abs(snap.timestamp - timestamp) < Math.abs(closest.timestamp - timestamp) ? snap : closest
-  );
-}
-
-export async function cleanOldSnapshots(): Promise<void> {
-  const cutoff = Date.now() - SNAPSHOT_RETENTION_DAYS * DAY_MS;
-
-  await withTransaction<void>(
-    'snapshots', 'readwrite',
-    (store, tx) => {
-      const request = store.index('by_time').openCursor(IDBKeyRange.upperBound(cutoff));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        // iOS Safari kills in-flight IDB transactions when the tab backgrounds;
-        // cleanup is idempotent so swallow TransactionInactiveError and resume next run.
-        try { cursor.delete(); cursor.continue(); } catch { /* tx died mid-cleanup */ }
-      };
-      void tx;
-    },
-    false,
   );
 }
 

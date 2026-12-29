@@ -2938,18 +2938,30 @@ a.hub-top-story {
   margin-bottom: 6px;
 }
 
-.pan-sentiment {
-  display: flex;
-  height: 3px;
-  width: 100%;
-  border-radius: 2px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.04);
+.feed-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
 }
-.pan-sentiment__seg { display: block; height: 100%; }
-.pan-sentiment__pos { background: #22c55e; }
-.pan-sentiment__neu { background: #6b7280; }
-.pan-sentiment__neg { background: #ef4444; }
+.feed-stat { display: flex; flex-direction: column; gap: 2px; }
+.feed-stat__value { font-size: 16px; font-weight: 700; color: var(--text-primary, #eee); white-space: nowrap; }
+.feed-stat__label { font-size: 9px; color: var(--text-muted, #aaa); }
+.feed-section { padding: 8px 12px 4px; font-size: 10px; color: var(--text-muted, #aaa); }
+.feed-bars { display: flex; align-items: flex-end; gap: 2px; height: 52px; padding: 0 12px 6px; }
+.feed-bar { flex: 1; border-radius: 1px 1px 0 0; }
+.feed-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: 11px;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+}
+.feed-row__side { display: flex; gap: 8px; flex-shrink: 0; color: var(--text-muted, #aaa); }
+.feed-row__side b { color: var(--text-primary, #eee); font-weight: 600; }
+.feed-source { padding: 8px 12px; font-size: 9px; color: var(--text-faint, #888); }
+.feed-source a { color: inherit; }
 
 /* ── Latest Brief panel ───────────────────────────────────────────── */
 
@@ -3250,3 +3262,9 @@ a.hub-top-story {
   color: var(--text-dim);
   font-size: 11px;
 }
+
+/* Live News: which channels to show */
+.live-channels-modal > div { padding: 20px 24px; }
+.live-channels-list-title { margin: 0 0 12px; font-size: 15px; }
+.live-channels-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 16px; max-height: 60vh; overflow-y: auto; }
+.live-channels-list label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }

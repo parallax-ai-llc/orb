@@ -1,5 +1,4 @@
 // Base configuration shared across all variants
-import type { PanelConfig, MapLayers } from '@/types';
 
 // Shared exports (re-exported by all variants)
 export { SECTORS, COMMODITIES, MARKET_SYMBOLS } from '../markets';
@@ -13,7 +12,6 @@ export const IDLE_PAUSE_MS = 5 * 60 * 1000;
 export const REFRESH_INTERVALS = {
   feeds: 20 * 60 * 1000,
   markets: 12 * 60 * 1000,
-  crypto: 12 * 60 * 1000,
   predictions: 15 * 60 * 1000,
   forecasts: 30 * 60 * 1000,
   ais: 15 * 60 * 1000,
@@ -34,7 +32,6 @@ export const REFRESH_INTERVALS = {
   marketImplications: 3 * 60 * 60 * 1000,
   stockBacktest: 4 * 60 * 60 * 1000,
   serviceStatus: 3 * 60 * 1000,
-  stablecoins: 15 * 60 * 1000,
   etfFlows: 15 * 60 * 1000,
   macroSignals: 15 * 60 * 1000,
   fearGreed: 30 * 60 * 1000,
@@ -108,12 +105,3 @@ export const STORAGE_KEYS = {
   activeChannel: 'worldmonitor-active-channel',
   webcamPrefs: 'worldmonitor-webcam-prefs',
 } as const;
-
-// Type definitions for variant configs
-export interface VariantConfig {
-  name: string;
-  description: string;
-  panels: Record<string, PanelConfig>;
-  mapLayers: MapLayers;
-  mobileMapLayers: MapLayers;
-}

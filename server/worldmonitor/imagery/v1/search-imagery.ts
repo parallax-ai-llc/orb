@@ -4,7 +4,7 @@ import type {
   SearchImageryResponse,
   ImageryScene,
 } from '../../../../src/generated/server/worldmonitor/imagery/v1/service_server';
-import { cachedFetchJson } from '../../../_shared/redis';
+import { cachedFetchJson } from '../../../_shared/cache';
 import { CHROME_UA } from '../../../_shared/constants';
 
 const STAC_SEARCH = 'https://earth-search.aws.element84.com/v1/search';

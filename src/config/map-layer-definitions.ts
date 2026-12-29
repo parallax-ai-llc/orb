@@ -1,11 +1,9 @@
 import type { MapLayers } from '@/types';
 // boundary-ignore: isDesktopRuntime is a pure env probe with no service dependencies
-import { isDesktopRuntime } from '@/services/runtime';
 
 export type MapRenderer = 'flat' | 'globe';
 export type MapVariant = 'full' | 'tech' | 'finance' | 'commodity' | 'energy';
 
-const _desktop = isDesktopRuntime();
 
 export interface LayerDefinition {
   key: keyof MapLayers;
@@ -13,7 +11,6 @@ export interface LayerDefinition {
   i18nSuffix: string;
   fallbackLabel: string;
   renderers: MapRenderer[];
-  premium?: 'locked' | 'enhanced';
   /**
    * When true, this layer only renders under DeckGL — neither the SVG/mobile
    * fallback in Map.ts nor the WebGL GlobeMap has a code path for its data.
@@ -30,16 +27,13 @@ const def = (
   i18nSuffix: string,
   fallbackLabel: string,
   renderers: MapRenderer[] = ['flat', 'globe'],
-  premium?: 'locked' | 'enhanced',
   deckGLOnly?: boolean,
 ): LayerDefinition => ({
   key, icon, i18nSuffix, fallbackLabel, renderers,
-  ...(premium && { premium }),
   ...(deckGLOnly && { deckGLOnly: true }),
 });
 
 export const LAYER_REGISTRY: Record<keyof MapLayers, LayerDefinition> = {
-  iranAttacks:              def('iranAttacks',              '&#127919;', 'iranAttacks',              'Iran Attacks', ['flat', 'globe'], _desktop ? 'locked' : undefined),
   hotspots:                 def('hotspots',                 '&#127919;', 'intelHotspots',            'Intel Hotspots'),
   conflicts:                def('conflicts',                '&#9876;',   'conflictZones',            'Conflict Zones'),
 
@@ -54,7 +48,7 @@ export const LAYER_REGISTRY: Record<keyof MapLayers, LayerDefinition> = {
   pipelines:                def('pipelines',                '&#128738;', 'pipelines',                'Pipelines'),
   datacenters:              def('datacenters',              '&#128421;', 'aiDataCenters',            'AI Data Centers'),
   military:                 def('military',                 '&#9992;',   'militaryActivity',         'Military Activity'),
-  ais:                      def('ais',                      '&#128674;', 'shipTraffic',              'Ship Traffic'),
+  ais:                      def('ais',                      '&#128674;', 'shipTraffic',              'Ship Traffic (Baltic)'),
   tradeRoutes:              def('tradeRoutes',              '&#9875;',   'tradeRoutes',              'Trade Routes'),
   flights:                  def('flights',                  '&#9992;',   'flightDelays',             'Aviation'),
   protests:                 def('protests',                 '&#128226;', 'protests',                 'Protests'),
@@ -62,17 +56,12 @@ export const LAYER_REGISTRY: Record<keyof MapLayers, LayerDefinition> = {
   displacement:             def('displacement',             '&#128101;', 'displacementFlows',        'Displacement Flows'),
   climate:                  def('climate',                  '&#127787;', 'climateAnomalies',         'Climate Anomalies'),
   weather:                  def('weather',                  '&#9928;',   'weatherAlerts',            'Weather Alerts'),
-  outages:                  def('outages',                  '&#128225;', 'internetOutages',          'Internet Disruptions'),
-  cyberThreats:             def('cyberThreats',             '&#128737;', 'cyberThreats',             'Cyber Threats'),
   natural:                  def('natural',                  '&#127755;', 'naturalEvents',            'Natural Events'),
   fires:                    def('fires',                    '&#128293;', 'fires',                    'Fires'),
   waterways:                def('waterways',                '&#9875;',   'strategicWaterways',       'Chokepoints'),
   economic:                 def('economic',                 '&#128176;', 'economicCenters',          'Economic Centers'),
   minerals:                 def('minerals',                 '&#128142;', 'criticalMinerals',         'Critical Minerals'),
-  gpsJamming:               def('gpsJamming',               '&#128225;', 'gpsJamming',               'GPS Jamming', ['flat', 'globe'], _desktop ? 'locked' : undefined),
-  ciiChoropleth:            def('ciiChoropleth',            '&#127758;', 'ciiChoropleth',            'CII Instability', ['flat'], _desktop ? 'enhanced' : undefined),
-  // Stub: required by MapLayers type but never surfaced in any variant order.
-  resilienceScore:          def('resilienceScore',          '', 'resilienceScore', '', []),
+  ciiChoropleth:            def('ciiChoropleth',            '&#127758;', 'ciiChoropleth',            'CII Instability', ['flat']),
   dayNight:                 def('dayNight',                 '&#127763;', 'dayNight',                 'Day/Night', ['flat']),
   sanctions:                def('sanctions',                '&#128683;', 'sanctions',                'Sanctions', ['flat']),
   startupHubs:              def('startupHubs',              '&#128640;', 'startupHubs',              'Startup Hubs'),
@@ -88,8 +77,8 @@ export const LAYER_REGISTRY: Record<keyof MapLayers, LayerDefinition> = {
   miningSites:              def('miningSites',              '&#128301;', 'miningSites',              'Mining Sites'),
   processingPlants:         def('processingPlants',         '&#127981;', 'processingPlants',         'Processing Plants'),
   commodityPorts:           def('commodityPorts',           '&#9973;',   'commodityPorts',           'Commodity Ports'),
-  webcams:                  def('webcams',                  '&#128247;', 'webcams',                  'Live Webcams'),
   // weatherRadar removed — radar tiles now auto-start when Weather Alerts layer is toggled on
+  panNews:                  def('panNews',                  '&#128240;', 'panNews',                  'PAN Coverage', ['flat'], true),
   diseaseOutbreaks:         def('diseaseOutbreaks',         '&#129440;', 'diseaseOutbreaks',         'Disease Outbreaks'),
   // DeckGL-only layers. `renderers: ['flat']` hides them from the globe
   // picker (GlobeMap has no branch in ensureStaticDataForLayer / no entry
@@ -97,46 +86,42 @@ export const LAYER_REGISTRY: Record<keyof MapLayers, LayerDefinition> = {
   // the SVG/mobile fallback's CMD+K dispatch (Map.ts has no SVG render
   // path for either marker/pin type). Restore to `['flat', 'globe']`
   // without `deckGLOnly` once both renderers gain real support.
-  storageFacilities:        def('storageFacilities',        '&#127959;', 'storageFacilities',        'Storage Facilities', ['flat'], undefined, true),
-  fuelShortages:            def('fuelShortages',            '&#9881;',   'fuelShortages',            'Fuel Shortages', ['flat'], undefined, true),
-  liveTankers:              def('liveTankers',              '&#128674;', 'liveTankers',              'Live Tanker Positions', ['flat'], undefined, true),
+  storageFacilities:        def('storageFacilities',        '&#127959;', 'storageFacilities',        'Storage Facilities', ['flat'], true),
 };
 
 const VARIANT_LAYER_ORDER: Record<MapVariant, Array<keyof MapLayers>> = {
   full: [
-    'iranAttacks', 'hotspots', 'conflicts',
+    'panNews', 'hotspots', 'conflicts',
     'bases', 'nuclear', 'irradiators', 'radiationWatch', 'spaceports',
-    'cables', 'pipelines', 'storageFacilities', 'fuelShortages', 'datacenters', 'military',
+    'cables', 'pipelines', 'storageFacilities', 'datacenters', 'military',
     'ais', 'tradeRoutes', 'flights', 'protests',
-    'ucdpEvents', 'displacement', 'climate', 'weather',
-    'outages', 'cyberThreats', 'natural', 'fires',
-    'waterways', 'economic', 'minerals', 'gpsJamming',
-    'satellites', 'ciiChoropleth', 'sanctions', 'dayNight', 'webcams',
+    'ucdpEvents', 'displacement', 'climate', 'weather', 'natural', 'fires',
+    'waterways', 'economic', 'minerals',
+    'satellites', 'ciiChoropleth', 'sanctions', 'dayNight',
     'diseaseOutbreaks',
   ],
   tech: [
     'startupHubs', 'techHQs', 'accelerators', 'cloudRegions',
-    'datacenters', 'cables', 'outages', 'cyberThreats',
+    'datacenters', 'cables', 'panNews',
     'techEvents', 'natural', 'fires', 'dayNight',
   ],
   finance: [
-    'stockExchanges', 'financialCenters', 'centralBanks', 'commodityHubs',
-    'gulfInvestments', 'tradeRoutes', 'cables', 'pipelines',
-    'outages', 'weather', 'economic', 'waterways',
-    'natural', 'cyberThreats', 'sanctions', 'dayNight',
+    'panNews', 'stockExchanges', 'financialCenters', 'centralBanks', 'commodityHubs',
+    'gulfInvestments', 'tradeRoutes', 'cables', 'pipelines', 'weather', 'economic', 'waterways',
+    'natural', 'sanctions', 'dayNight',
   ],
   commodity: [
-    'miningSites', 'processingPlants', 'commodityPorts', 'commodityHubs',
+    'panNews', 'miningSites', 'processingPlants', 'commodityPorts', 'commodityHubs',
     'minerals', 'pipelines', 'waterways', 'tradeRoutes',
     'ais', 'economic', 'fires', 'climate',
-    'natural', 'weather', 'outages', 'sanctions', 'dayNight',
+    'natural', 'weather', 'sanctions', 'dayNight',
   ],
   energy: [
     // Core energy infrastructure — mirror of ENERGY_MAP_LAYERS in panels.ts
-    'pipelines', 'storageFacilities', 'fuelShortages', 'waterways', 'commodityPorts', 'commodityHubs',
-    'ais', 'liveTankers', 'tradeRoutes', 'minerals',
+    'panNews', 'pipelines', 'storageFacilities', 'waterways', 'commodityPorts', 'commodityHubs',
+    'ais', 'tradeRoutes', 'minerals',
     // Energy-adjacent context
-    'sanctions', 'fires', 'climate', 'weather', 'outages', 'natural',
+    'sanctions', 'fires', 'climate', 'weather', 'natural',
     'dayNight',
   ],
 };
@@ -202,7 +187,7 @@ export const LAYER_SYNONYMS: Record<string, Array<keyof MapLayers>> = {
   battle: ['conflicts', 'ucdpEvents'],
   army: ['military', 'bases'],
   navy: ['military', 'ais'],
-  missile: ['iranAttacks', 'military'],
+  missile: [ 'military'],
   nuke: ['nuclear'],
   radiation: ['radiationWatch', 'nuclear', 'irradiators'],
   radnet: ['radiationWatch'],
@@ -210,9 +195,9 @@ export const LAYER_SYNONYMS: Record<string, Array<keyof MapLayers>> = {
   anomaly: ['radiationWatch', 'climate'],
   space: ['spaceports', 'satellites'],
   orbit: ['satellites'],
-  internet: ['outages', 'cables', 'cyberThreats'],
-  cyber: ['cyberThreats', 'outages'],
-  hack: ['cyberThreats'],
+  internet: [ 'cables',],
+  cyber: [],
+  hack: [],
   earthquake: ['natural'],
   volcano: ['natural'],
   tsunami: ['natural'],
@@ -238,8 +223,8 @@ export const LAYER_SYNONYMS: Record<string, Array<keyof MapLayers>> = {
   ai: ['datacenters'],
   startup: ['startupHubs', 'accelerators'],
   tech: ['techHQs', 'techEvents', 'startupHubs', 'cloudRegions', 'datacenters'],
-  gps: ['gpsJamming'],
-  jamming: ['gpsJamming'],
+  gps: [],
+  jamming: [],
   mineral: ['minerals', 'miningSites'],
   mining: ['miningSites'],
   port: ['commodityPorts'],
@@ -248,9 +233,9 @@ export const LAYER_SYNONYMS: Record<string, Array<keyof MapLayers>> = {
   sanction: ['sanctions'],
   night: ['dayNight'],
   sun: ['dayNight'],
-  webcam: ['webcams'],
-  camera: ['webcams'],
-  livecam: ['webcams'],
+  webcam: [],
+  camera: [],
+  livecam: [],
 };
 
 export function resolveLayerLabel(def: LayerDefinition, tFn?: (key: string) => string): string {

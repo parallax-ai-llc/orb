@@ -213,7 +213,3 @@ export async function fetchCachedTheaterPosture(signal?: AbortSignal): Promise<C
 export function getCachedPosture(): CachedTheaterPosture | null {
   return breaker.getCached();
 }
-
-export function hasCachedPosture(): boolean {
-  return breaker.getCached() !== null;
-}

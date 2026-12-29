@@ -26,11 +26,6 @@ import { trackSearchResultSelected, trackCountrySelected } from '@/services/anal
 import { t } from '@/services/i18n';
 import { saveToStorage, setTheme } from '@/utils';
 import { CountryIntelManager } from '@/app/country-intel';
-import type { PositionSample } from '@/services/aviation';
-import { fetchAircraftPositions } from '@/services/aviation';
-import type { MilitaryFlight } from '@/types';
-import { isProUser } from '@/services/widget-store';
-import { getAuthState } from '@/services/auth-state';
 
 export interface SearchManagerCallbacks {
   openCountryBriefByCode: (code: string, country: string) => void;
@@ -61,16 +56,12 @@ export class SearchManager implements AppModule {
   private setupSearchModal(): void {
     const searchOptions = SITE_VARIANT === 'tech'
       ? { placeholder: t('modals.search.placeholderTech') }
-      : SITE_VARIANT === 'happy'
-        ? { placeholder: 'Search or type a command...' }
-        : SITE_VARIANT === 'finance'
+      : SITE_VARIANT === 'finance'
           ? { placeholder: t('modals.search.placeholderFinance') }
           : { placeholder: t('modals.search.placeholder') };
     this.ctx.searchModal = new SearchModal(this.ctx.container, searchOptions);
 
-    if (SITE_VARIANT === 'happy') {
-      // Happy variant: no geopolitical/military/infrastructure sources
-    } else if (SITE_VARIANT === 'tech') {
+    if (SITE_VARIANT === 'tech') {
       this.ctx.searchModal.registerSource('techcompany', TECH_COMPANIES.map(c => ({
         id: c.id,
         title: c.name,
@@ -234,37 +225,6 @@ export class SearchManager implements AppModule {
     // Always wire flight search — check pro status reactively inside the callback
     // so mid-session sign-ins get the feature without a page reload.
     {
-      this.ctx.searchModal.setOnFlightSearch((callsign) => {
-        if (!isProUser() && getAuthState().user?.role !== 'pro') return;
-        fetchAircraftPositions({ callsign }).then((positions) => {
-          if (!this.ctx.searchModal) return;
-          // Deduplicate by callsign: keep the most recently observed entry per callsign.
-          const seen = new Map<string, PositionSample>();
-          for (const p of positions) {
-            const key = (p.callsign || p.icao24).trim().toUpperCase();
-            const existing = seen.get(key);
-            if (!existing || p.observedAt > existing.observedAt) {
-              seen.set(key, p);
-            }
-          }
-          const items = [...seen.values()].map(p => {
-            const fl = Number.isFinite(p.altitudeFt) ? Math.round(p.altitudeFt / 100) : null;
-            const kts = Number.isFinite(p.groundSpeedKts) ? Math.round(p.groundSpeedKts) : null;
-            return {
-              id: p.icao24,
-              title: (p.callsign || p.icao24).trim().toUpperCase(),
-              subtitle: p.onGround
-                ? t('modals.search.flightOnGround')
-                : fl !== null && kts !== null
-                  ? t('modals.search.flightAirborne', { fl: String(fl), kts: String(kts) })
-                  : fl !== null ? `FL${fl}` : t('modals.search.flightOnGround'),
-              data: { kind: 'adsb' as const, lat: p.lat, lon: p.lon, layer: 'flights' as const },
-            };
-          });
-          this.ctx.searchModal.registerSource('flight', items);
-          this.ctx.searchModal.refreshSearch();
-        }).catch(() => {/* silent — show no results */});
-      });
     }
 
     this.boundKeydownHandler = (e: KeyboardEvent) => {
@@ -312,14 +272,6 @@ export class SearchManager implements AppModule {
         const conflict = result.data as typeof CONFLICT_ZONES[0];
         this.ctx.map?.setView('global');
         setTimeout(() => { this.ctx.map?.triggerConflictClick(conflict.id); }, 300);
-        break;
-      }
-      case 'market': {
-        this.scrollToPanel('markets');
-        break;
-      }
-      case 'prediction': {
-        this.scrollToPanel('polymarket');
         break;
       }
       case 'base': {
@@ -526,9 +478,6 @@ export class SearchManager implements AppModule {
         const isDeckGL = this.ctx.map?.isDeckGLActive?.() ?? false;
         if (!isLayerExecutable(layerKey, renderer, isDeckGL)) return;
         let newValue = !this.ctx.mapLayers[layerKey];
-        if (newValue && layerKey === 'resilienceScore' && !this.ctx.map?.isDeckGLActive?.()) {
-          newValue = false;
-        }
         this.ctx.mapLayers[layerKey] = newValue;
         saveToStorage(STORAGE_KEYS.mapLayers, this.ctx.mapLayers);
         if (newValue) {
@@ -561,25 +510,6 @@ export class SearchManager implements AppModule {
           this.ctx.unifiedSettings?.open();
         } else if (action === 'refresh') {
           window.location.reload();
-        } else if (action === 'resilience') {
-          const layerKey = 'resilienceScore' as keyof MapLayers;
-          const variantAllowed = getAllowedLayerKeys((SITE_VARIANT || 'full') as MapVariant);
-          if (!variantAllowed.has(layerKey)) break;
-          let newValue = !this.ctx.mapLayers[layerKey];
-          if (newValue && !this.ctx.map?.isDeckGLActive?.()) newValue = false;
-          this.ctx.mapLayers[layerKey] = newValue;
-          saveToStorage(STORAGE_KEYS.mapLayers, this.ctx.mapLayers);
-          if (newValue) {
-            this.ctx.map?.enableLayer(layerKey);
-          } else {
-            this.ctx.map?.setLayers(this.ctx.mapLayers);
-          }
-        } else if (action === 'route-explorer') {
-          void import('@/components/RouteExplorer/RouteExplorer').then((m) => {
-            const explorer = m.getRouteExplorer();
-            explorer.setMap(this.ctx.map);
-            explorer.open();
-          });
         }
         break;
 
@@ -633,42 +563,6 @@ export class SearchManager implements AppModule {
     }, 3100));
   }
 
-  updateFlightSource(adsb: PositionSample[], military: MilitaryFlight[]): void {
-    if (!this.ctx.searchModal || !isProUser()) return;
-    const items = [
-      ...adsb.map(p => {
-        const fl = Number.isFinite(p.altitudeFt) ? Math.round(p.altitudeFt / 100) : null;
-        const kts = Number.isFinite(p.groundSpeedKts) ? Math.round(p.groundSpeedKts) : null;
-        return {
-          id: p.icao24,
-          title: (p.callsign || p.icao24).trim().toUpperCase(),
-          subtitle: p.onGround
-            ? t('modals.search.flightOnGround')
-            : fl !== null && kts !== null
-              ? t('modals.search.flightAirborne', { fl: String(fl), kts: String(kts) })
-              : fl !== null
-                ? `FL${fl}`
-                : t('modals.search.flightOnGround'),
-          data: { kind: 'adsb' as const, lat: p.lat, lon: p.lon, layer: 'flights' as const },
-        };
-      }),
-      ...military.map(f => {
-        const fl = Number.isFinite(f.altitude) ? Math.round(f.altitude / 100) : null;
-        return {
-          id: f.hexCode,
-          title: (f.callsign || f.hexCode).trim().toUpperCase(),
-          subtitle: f.onGround
-            ? t('modals.search.flightMilitaryOnGround', { type: f.aircraftType })
-            : fl !== null
-              ? t('modals.search.flightMilitary', { type: f.aircraftType, fl: String(fl) })
-              : t('modals.search.flightMilitaryOnGround', { type: f.aircraftType }),
-          data: { kind: 'military' as const, lat: f.lat, lon: f.lon, layer: 'military' as const },
-        };
-      }),
-    ];
-    this.ctx.searchModal.registerSource('flight', items);
-  }
-
   updateSearchIndex(): void {
     if (!this.ctx.searchModal) return;
 
@@ -685,24 +579,6 @@ export class SearchManager implements AppModule {
     }));
     console.log(`[Search] Indexing ${newsItems.length} news items (allNews total: ${this.ctx.allNews.length})`);
     this.ctx.searchModal.registerSource('news', newsItems);
-
-    if (this.ctx.latestPredictions.length > 0) {
-      this.ctx.searchModal.registerSource('prediction', this.ctx.latestPredictions.map(p => ({
-        id: p.title,
-        title: p.title,
-        subtitle: `${Math.round(p.yesPrice)}% probability`,
-        data: p,
-      })));
-    }
-
-    if (this.ctx.latestMarkets.length > 0) {
-      this.ctx.searchModal.registerSource('market', this.ctx.latestMarkets.map(m => ({
-        id: m.symbol,
-        title: `${m.symbol} - ${m.name}`,
-        subtitle: `$${m.price?.toFixed(2) || 'N/A'}`,
-        data: m,
-      })));
-    }
   }
 
   private buildCountrySearchItems(): { id: string; title: string; subtitle: string; data: { code: string; name: string } }[] {

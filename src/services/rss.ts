@@ -1,16 +1,13 @@
 import type { Feed, NewsItem } from '@/types';
 import { SITE_VARIANT } from '@/config';
 import { chunkArray, fetchWithProxy } from '@/utils';
-import { classifyByKeyword, classifyWithAI } from './threat-classifier';
+import { classifyByKeyword } from './threat-classifier';
 import { inferGeoHubsFromTitle } from './geo-hub-index';
 import { getPersistentCache, setPersistentCache } from './persistent-cache';
 import { dataFreshness } from './data-freshness';
 import { ingestHeadlines } from './trending-keywords';
 import { getCurrentLanguage } from './i18n';
 import { parseFeedDate, effectivePubDateMs } from './feed-date';
-import { canQueueAiClassification, AI_CLASSIFY_MAX_PER_FEED } from './ai-classify-queue';
-import { mlWorker } from './ml-worker';
-import { isHeadlineMemoryEnabled } from './ai-flow-settings';
 
 const FEED_COOLDOWN_MS = 5 * 60 * 1000;
 const MAX_FAILURES = 2;
@@ -308,31 +305,6 @@ export async function fetchFeed(feed: Feed): Promise<NewsItem[]> {
       source: item.source,
       link: item.link,
     })));
-
-    if (isHeadlineMemoryEnabled() && mlWorker.isAvailable && mlWorker.isModelLoaded('embeddings') && parsed.length > 0) {
-      mlWorker.vectorStoreIngest(parsed.map(item => ({
-        text: item.title,
-        pubDate: item.pubDate.getTime(),
-        source: item.source,
-        url: item.link,
-        tags: item.locationName ? [item.locationName] : undefined,
-      }))).catch(() => {});
-    }
-
-    const aiCandidates = parsed
-      .filter(item => item.threat.source === 'keyword')
-      .sort((a, b) => effectivePubDateMs(b) - effectivePubDateMs(a))
-      .slice(0, AI_CLASSIFY_MAX_PER_FEED);
-
-    for (const item of aiCandidates) {
-      if (!canQueueAiClassification({ link: item.link, title: item.title })) continue;
-      classifyWithAI(item.title, SITE_VARIANT).then((aiResult) => {
-        if (aiResult && aiResult.confidence > item.threat.confidence) {
-          item.threat = aiResult;
-          item.isAlert = aiResult.level === 'critical' || aiResult.level === 'high';
-        }
-      }).catch(() => { });
-    }
 
     return parsed;
   } catch (e) {

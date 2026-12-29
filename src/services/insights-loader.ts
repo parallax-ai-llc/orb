@@ -1,5 +1,9 @@
 import { getHydratedData } from '@/services/bootstrap';
 import { toApiUrl } from '@/services/runtime';
+import { SITE_VARIANT } from '@/config/variant';
+
+/** Bootstrap name of this dashboard's story selection. */
+const INSIGHTS_KEY = SITE_VARIANT === 'full' ? 'insights' : `insights${SITE_VARIANT[0]!.toUpperCase()}${SITE_VARIANT.slice(1)}`;
 
 export interface ServerInsightStory {
   primaryTitle: string;
@@ -27,14 +31,6 @@ export interface ServerInsights {
 }
 
 let cached: ServerInsights | null = null;
-// Server cron interval: scripts/seed-insights.mjs runs every 30 min
-// (CACHE_TTL=10800s/3h, maxStaleMin: 30). The previous 15-min freshness gate
-// was strictly less than the cron interval, so the panel spent ~50% of every
-// 30-min cycle showing UNAVAILABLE + "Waiting for data..." even when the
-// system was working perfectly. 60 min = 2× cron interval, gives one full
-// missed-tick of headroom before falling through to the client-side path.
-// Exported so the regression test asserts against the real value rather than
-// inlining a copy that drifts silently when this constant changes.
 export const MAX_AGE_MS = 60 * 60 * 1000;
 
 function isFresh(data: ServerInsights): boolean {
@@ -57,50 +53,24 @@ export function getServerInsights(): ServerInsights | null {
   }
   cached = null;
 
-  const data = validateInsights(getHydratedData('insights'));
+  const data = SITE_VARIANT === 'full' ? validateInsights(getHydratedData('insights')) : null;
   if (data) cached = data;
   return data;
 }
 
-/**
- * On-demand refetch of the server-insights snapshot via the bootstrap
- * key-filter endpoint. Used by InsightsPanel when getServerInsights() returns
- * null because the bootstrap hydration cache is empty — typically:
- *   - mobile fast-tier abort on 4G (bootstrap.ts:179 — 1.2 s budget),
- *   - cached value went stale (>MAX_AGE_MS) with no second bootstrap fetch,
- *   - getHydratedData() was already consumed by an earlier failed validation
- *     (it deletes on read; insights-loader.ts validation drained the slot
- *     without caching, leaving subsequent reads with nothing).
- *
- * The bootstrap API supports `?keys=insights` filtering (api/bootstrap.js:250)
- * and is CDN-cached (s-maxage=600 for fast tier), so polling is cheap.
- * Mirrors the AAIISentimentPanel fallback shape (AAIISentimentPanel.ts:147).
- *
- * Returns the validated insights on success, null on any failure (network,
- * timeout, validation). Caches the value module-locally on success so
- * subsequent getServerInsights() calls return it without re-fetching.
- */
-export async function fetchServerInsights(timeoutMs = 5_000): Promise<ServerInsights | null> {
+/** Asks the server when the first-paint data had no usable copy. */
+export async function fetchServerInsights(timeoutMs = 20_000): Promise<ServerInsights | null> {
   if (cached && isFresh(cached)) return cached;
   try {
-    const resp = await fetch(toApiUrl('/api/bootstrap?keys=insights'), {
+    const resp = await fetch(toApiUrl(`/api/bootstrap?keys=${INSIGHTS_KEY}`), {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!resp.ok) return null;
-    const payload = (await resp.json()) as { data?: { insights?: unknown } };
-    const data = validateInsights(payload.data?.insights);
+    const payload = (await resp.json()) as { data?: Record<string, unknown> };
+    const data = validateInsights(payload.data?.[INSIGHTS_KEY]);
     if (data) cached = data;
     return data;
   } catch {
     return null;
   }
-}
-
-export function setServerInsights(data: ServerInsights): void {
-  cached = data;
-}
-
-/** Test-only: reset module-local cache so suites can exercise the drain-once behavior. */
-export function __resetServerInsightsCacheForTests(): void {
-  cached = null;
 }

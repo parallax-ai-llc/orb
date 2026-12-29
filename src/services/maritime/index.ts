@@ -9,7 +9,6 @@ import {
 import { createCircuitBreaker } from '@/utils';
 import type { AisDisruptionEvent, AisDensityZone, AisDisruptionType } from '@/types';
 import { dataFreshness } from '../data-freshness';
-import { isFeatureAvailable } from '../runtime-config';
 import { startSmartPollLoop, type SmartPollLoopHandle } from '../runtime';
 
 const client = new MaritimeServiceClient(getRpcBaseUrl(), { fetch: (...args) => globalThis.fetch(...args) });
@@ -87,7 +86,7 @@ const isClientRuntime = typeof window !== 'undefined';
 const aisConfigured = isClientRuntime && import.meta.env.VITE_ENABLE_AIS !== 'false';
 
 export function isAisConfigured(): boolean {
-  return aisConfigured && isFeatureAvailable('aisRelay');
+  return aisConfigured;
 }
 
 // ---- AisPositionData (exported for military-vessels.ts) ----

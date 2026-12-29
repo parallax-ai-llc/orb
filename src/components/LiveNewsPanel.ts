@@ -1,6 +1,4 @@
 import { Panel } from './Panel';
-import { fetchLiveVideoInfo } from '@/services/live-news';
-import { isDesktopRuntime, getRemoteApiBaseUrl, getApiBaseUrl, getLocalApiPort } from '@/services/runtime';
 import { t } from '../services/i18n';
 import { loadFromStorage, saveToStorage } from '@/utils';
 import { IDLE_PAUSE_MS, STORAGE_KEYS, SITE_VARIANT } from '@/config';
@@ -51,179 +49,121 @@ declare global {
 export interface LiveChannel {
   id: string;
   name: string;
-  handle?: string; // YouTube channel handle (e.g., @bloomberg) - optional for HLS streams
-  fallbackVideoId?: string; // Fallback if no live stream detected
-  videoId?: string; // Dynamically fetched live video ID
-  isLive?: boolean;
-  hlsUrl?: string; // HLS manifest URL for native <video> playback (desktop)
-  useFallbackOnly?: boolean; // Skip auto-detection, always use fallback
-  geoAvailability?: string[]; // ISO 3166-1 alpha-2 codes; undefined = available everywhere
+  /** Stream ids last seen live. Broadcasters replace them now and then. */
+  videoId?: string;
+  /** Plays whatever the channel is streaming when videoId has ended. */
+  channelId?: string;
+  /** Broadcaster's own HLS feed, tried first. */
+  hlsUrl?: string;
 }
 
 
+// Stream ids and HLS feeds checked on 2026-12-29.
 // Full variant: World news channels (24/7 live streams)
 const FULL_LIVE_CHANNELS: LiveChannel[] = [
-  { id: 'bloomberg', name: 'Bloomberg', handle: '@markets', fallbackVideoId: 'iEpJwprxDdk' },
-  { id: 'sky', name: 'SkyNews', handle: '@SkyNews', fallbackVideoId: 'uvviIF4725I' },
-  { id: 'euronews', name: 'Euronews', handle: '@euronews', fallbackVideoId: 'pykpO5kQJ98' },
-  { id: 'dw', name: 'DW', handle: '@DWNews', fallbackVideoId: 'LuKwFajn37U' },
-  { id: 'cnbc', name: 'CNBC', handle: '@CNBC', fallbackVideoId: '9NyxcX3rhQs' },
-  { id: 'cnn', name: 'CNN', handle: '@CNN', fallbackVideoId: 'w_Ma8oQLmSM' },
-  { id: 'france24', name: 'France 24', handle: '@FRANCE24', fallbackVideoId: 'u9foWyMSETk' },
-  { id: 'alarabiya', name: 'AlArabiya', handle: '@AlArabiya', fallbackVideoId: 'n7eQejkXbnM', useFallbackOnly: true },
-  { id: 'aljazeera', name: 'AlJazeera', handle: '@AlJazeeraEnglish', fallbackVideoId: 'gCNeDWCI0vo', useFallbackOnly: true },
+  { id: 'bloomberg', name: 'Bloomberg', channelId: 'UCIALMKvObZNtJ6AmdCLP7Lg', videoId: 'QB5BNdBFujE', hlsUrl: 'https://bloomberg.com/media-manifest/streams/us.m3u8' },
+  { id: 'sky', name: 'SkyNews', channelId: 'UCoMdktPbSTixAyNGwb-UYkQ', videoId: 'qPViKsl_QRY', hlsUrl: 'https://linear901-oo-hls0-prd-gtm.delivery.skycdp.com/17501/sde-fast-skynews/master.m3u8' },
+  { id: 'euronews', name: 'Euronews', channelId: 'UCSrZ3UV4jOidv8ppoVuvW9Q', videoId: 'pykpO5kQJ98' },
+  { id: 'dw', name: 'DW', channelId: 'UCknLrEdhRCp1aegoMqRaCZg', videoId: 'LuKwFajn37U', hlsUrl: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8' },
+  { id: 'cnbc', name: 'CNBC', channelId: 'UCvJJ_dzjViJCoLf5uKUTwoA', videoId: '9NyxcX3rhQs' },
+  { id: 'cnn', name: 'CNN', channelId: 'UCupvZG-5ko_eiXAupbDfxWw', videoId: 'GotlA1KKWoo' },
+  { id: 'france24', name: 'France 24', channelId: 'UCQfwfsi5VrQ8yKZ-UWmAEFg', videoId: 'HvZt-nh9sGg' },
+  { id: 'alarabiya', name: 'AlArabiya', channelId: 'UCahpxixMCwoANAftn6IxkTg', videoId: 'n7eQejkXbnM', hlsUrl: 'https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8' },
+  { id: 'aljazeera', name: 'AlJazeera', channelId: 'UCNye-wNBqNL5ZzHSJj3l8Bg', videoId: 'gCNeDWCI0vo', hlsUrl: 'https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8' },
 ];
 
 // Tech variant: Tech & business channels
 const TECH_LIVE_CHANNELS: LiveChannel[] = [
-  { id: 'bloomberg', name: 'Bloomberg', handle: '@markets', fallbackVideoId: 'iEpJwprxDdk' },
-  { id: 'yahoo', name: 'Yahoo Finance', handle: '@YahooFinance', fallbackVideoId: 'KQp-e_XQnDE' },
-  { id: 'cnbc', name: 'CNBC', handle: '@CNBC', fallbackVideoId: '9NyxcX3rhQs' },
-  { id: 'nasa', name: 'Sen Space Live', handle: '@NASA', fallbackVideoId: 'aB1yRz0HhdY', useFallbackOnly: true },
+  { id: 'bloomberg', name: 'Bloomberg', channelId: 'UCIALMKvObZNtJ6AmdCLP7Lg', videoId: 'QB5BNdBFujE', hlsUrl: 'https://bloomberg.com/media-manifest/streams/us.m3u8' },
+  { id: 'yahoo', name: 'Yahoo Finance', channelId: 'UCEAZeUIeJs0IjQiqTCdVSIg', videoId: 'KQp-e_XQnDE' },
+  { id: 'cnbc', name: 'CNBC', channelId: 'UCvJJ_dzjViJCoLf5uKUTwoA', videoId: '9NyxcX3rhQs' },
+  { id: 'nasa', name: 'Sen Space Live', channelId: 'UCkvW_7kp9LJrztmgA4q4bJQ', videoId: 'fO9e9jnhYK8' },
 ];
 
 // Optional channels users can add from the "Available Channels" tab UI
 // Includes default channels so they appear in the grid for toggle on/off
 export const OPTIONAL_LIVE_CHANNELS: LiveChannel[] = [
-  // North America (defaults first)
-  { id: 'bloomberg', name: 'Bloomberg', handle: '@markets', fallbackVideoId: 'iEpJwprxDdk' },
-  { id: 'cnbc', name: 'CNBC', handle: '@CNBC', fallbackVideoId: '9NyxcX3rhQs' },
-  { id: 'yahoo', name: 'Yahoo Finance', handle: '@YahooFinance', fallbackVideoId: 'KQp-e_XQnDE' },
-  { id: 'cnn', name: 'CNN', handle: '@CNN', fallbackVideoId: 'w_Ma8oQLmSM' },
-  { id: 'fox-news', name: 'Fox News', handle: '@FoxNews', fallbackVideoId: 'QaftgYkG-ek' },
-  { id: 'newsmax', name: 'Newsmax', handle: '@NEWSMAX', fallbackVideoId: 'S-lFBzloL2Y', useFallbackOnly: true },
-  { id: 'abc-news', name: 'ABC News', handle: '@ABCNews' },
-  { id: 'cbs-news', name: 'CBS News', handle: '@CBSNews', fallbackVideoId: 'R9L8sDK8iEc' },
-  { id: 'nbc-news', name: 'NBC News', handle: '@NBCNews', fallbackVideoId: 'yMr0neQhu6c' },
-  { id: 'cbc-news', name: 'CBC News', handle: '@CBCNews', fallbackVideoId: 'jxP_h3V-Dv8' },
-  { id: 'ctv-news', name: 'CTV News', hlsUrl: 'https://pe-fa-lp02a.9c9media.com/live/News1Digi/p/hls/00000201/38ef78f479b07aa0/index/0c6a10a2/live/stream/h264/v1/3500000/manifest.m3u8', useFallbackOnly: true },
-  { id: 'reuters-tv', name: 'Reuters TV', hlsUrl: 'https://reuters-reutersnow-1-eu.rakuten.wurl.tv/playlist.m3u8', useFallbackOnly: true },
-  { id: 'nasa', name: 'Sen Space Live', handle: '@NASA', fallbackVideoId: 'aB1yRz0HhdY', useFallbackOnly: true },
-  // Europe (defaults first)
-  { id: 'sky', name: 'SkyNews', handle: '@SkyNews', fallbackVideoId: 'uvviIF4725I' },
-  { id: 'euronews', name: 'Euronews', handle: '@euronews', fallbackVideoId: 'pykpO5kQJ98' },
-  { id: 'dw', name: 'DW', handle: '@DWNews', fallbackVideoId: 'LuKwFajn37U' },
-  { id: 'france24', name: 'France 24', handle: '@FRANCE24', fallbackVideoId: 'u9foWyMSETk' },
-  { id: 'bbc-news', name: 'BBC News', handle: '@BBCNews', fallbackVideoId: 'bjgQzJzCZKs' },
-  { id: 'gb-news', name: 'GB News', hlsUrl: 'https://live-gbnews.simplestreamcdn.com/live5/gbnews/bitrate1.isml/manifest.m3u8', useFallbackOnly: true },
-  { id: 'the-guardian', name: 'The Guardian', hlsUrl: 'https://rakuten-guardian-1-ie.samsung.wurl.tv/playlist.m3u8', useFallbackOnly: true },
-  { id: 'france24-en', name: 'France 24 English', handle: '@France24_en', fallbackVideoId: 'Ap-UM1O9RBU' },
-  { id: 'rtve', name: 'RTVE 24H', handle: '@RTVENoticias', fallbackVideoId: '7_srED6k0bE' },
-  { id: 'phoenix', name: 'Phoenix', hlsUrl: 'https://zdf-hls-19.akamaized.net/hls/live/2016502/de/veryhigh/master.m3u8', useFallbackOnly: true, geoAvailability: ['DE', 'AT', 'CH'] },
-  { id: 'rtp3', name: 'RTP3', hlsUrl: 'https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/playlist.m3u8?DVR=', useFallbackOnly: true, geoAvailability: ['PT', 'BR'] },
-  { id: 'trt-haber', name: 'TRT Haber', handle: '@trthaber', fallbackVideoId: '3XHebGJG0bc' },
-  { id: 'ntv-turkey', name: 'NTV', handle: '@NTV', fallbackVideoId: 'pqq5c6k70kk' },
-  { id: 'cnn-turk', name: 'CNN TURK', handle: '@cnnturk', fallbackVideoId: 'lsY4GFoj_xY' },
-  { id: 'tv-rain', name: 'TV Rain', handle: '@tvrain' },
-  { id: 'rt', name: 'RT', hlsUrl: 'https://rt-glb.rttv.com/dvr/rtnews/playlist.m3u8', useFallbackOnly: true },
-  { id: 'tvp-info', name: 'TVP Info', handle: '@tvpinfo', fallbackVideoId: '3jKb-uThfrg' },
-  { id: 'telewizja-republika', name: 'Telewizja Republika', handle: '@Telewizja_Republika', fallbackVideoId: 'dzntyCTgJMQ' },
+  // North America
+  { id: 'bloomberg', name: 'Bloomberg', channelId: 'UCIALMKvObZNtJ6AmdCLP7Lg', videoId: 'QB5BNdBFujE', hlsUrl: 'https://bloomberg.com/media-manifest/streams/us.m3u8' },
+  { id: 'cnbc', name: 'CNBC', channelId: 'UCvJJ_dzjViJCoLf5uKUTwoA', videoId: '9NyxcX3rhQs' },
+  { id: 'yahoo', name: 'Yahoo Finance', channelId: 'UCEAZeUIeJs0IjQiqTCdVSIg', videoId: 'KQp-e_XQnDE' },
+  { id: 'cnn', name: 'CNN', channelId: 'UCupvZG-5ko_eiXAupbDfxWw', videoId: 'GotlA1KKWoo' },
+  { id: 'fox-news', name: 'Fox News', channelId: 'UCXIJgqnII2ZOINSWNOGFThA', videoId: 'wcY4K5CNVx4' },
+  { id: 'abc-news', name: 'ABC News', channelId: 'UCBi2mrWuNuyYy4gbM6fU18Q', videoId: 'KQhNZQ_Uag8' },
+  { id: 'cbs-news', name: 'CBS News', hlsUrl: 'https://cbsn-us.cbsnstream.cbsnews.com/out/v1/55a8648e8f134e82a470f83d562deeca/master.m3u8' },
+  { id: 'nbc-news', name: 'NBC News', channelId: 'UCeY0bbntWzzVIaj2z3QigXg', videoId: 'HSplYUJSUqg' },
+  { id: 'cbc-news', name: 'CBC News', channelId: 'UCuFFtHWoLl5fauMMD5Ww2jA', videoId: 'GTaENpC2aF0' },
+  { id: 'nasa', name: 'Sen Space Live', channelId: 'UCkvW_7kp9LJrztmgA4q4bJQ', videoId: 'fO9e9jnhYK8' },
+  // Europe
+  { id: 'sky', name: 'SkyNews', channelId: 'UCoMdktPbSTixAyNGwb-UYkQ', videoId: 'qPViKsl_QRY', hlsUrl: 'https://linear901-oo-hls0-prd-gtm.delivery.skycdp.com/17501/sde-fast-skynews/master.m3u8' },
+  { id: 'euronews', name: 'Euronews', channelId: 'UCSrZ3UV4jOidv8ppoVuvW9Q', videoId: 'pykpO5kQJ98' },
+  { id: 'dw', name: 'DW', channelId: 'UCknLrEdhRCp1aegoMqRaCZg', videoId: 'LuKwFajn37U', hlsUrl: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8' },
+  { id: 'france24', name: 'France 24', channelId: 'UCQfwfsi5VrQ8yKZ-UWmAEFg', videoId: 'HvZt-nh9sGg' },
+  { id: 'rtve', name: 'RTVE 24H', channelId: 'UC7QZIf0dta-XPXsp9Hv4dTw', videoId: 'b4tE5aKhtlg' },
+  { id: 'trt-haber', name: 'TRT Haber', channelId: 'UCBgTP2LOFVPmq15W-RH-WXA', videoId: 'wQyRme4Sans' },
+  { id: 'ntv-turkey', name: 'NTV', channelId: 'UC9TDTjbOjFB9jADmPhSAPsw', videoId: 'pqq5c6k70kk' },
+  { id: 'cnn-turk', name: 'CNN TURK', channelId: 'UCV6zcRug6Hqp1UX_FdyUeBg', videoId: 'p898c8pfSRE' },
+  { id: 'rt', name: 'RT', hlsUrl: 'https://rt-glb.rttv.com/dvr/rtnews/playlist.m3u8' },
+  { id: 'tvp-info', name: 'TVP Info', channelId: 'UCzQZbOb86WvhOPoR7jgAfsA', videoId: '3jKb-uThfrg' },
+  { id: 'telewizja-republika', name: 'Telewizja Republika', channelId: 'UCc282c_TN8xIba_Z6GaDnQw', videoId: 'dzntyCTgJMQ' },
   // Latin America & Portuguese
-  { id: 'cnn-brasil', name: 'CNN Brasil', handle: '@CNNbrasil', fallbackVideoId: 'qcTn899skkc' },
-  { id: 'jovem-pan', name: 'Jovem Pan News', handle: '@jovempannews' },
-  { id: 'record-news', name: 'Record News', handle: '@RecordNews', hlsUrl: 'https://stream.ads.ottera.tv/playlist.m3u8?network_id=2116' },
-  { id: 'band-jornalismo', name: 'Band Jornalismo', handle: '@BandJornalismo' },
-  { id: 'tn-argentina', name: 'TN (Todo Noticias)', handle: '@todonoticias', fallbackVideoId: 'cb12KmMMDJA' },
-  { id: 'c5n', name: 'C5N', handle: '@c5n', fallbackVideoId: 'SF06Qy1Ct6Y' },
-  { id: 'milenio', name: 'MILENIO', handle: '@MILENIO' },
-  { id: 'noticias-caracol', name: 'Noticias Caracol', handle: '@NoticiasCaracol' },
-  { id: 'ntn24', name: 'NTN24', handle: '@NTN24' },
-  { id: 't13', name: 'T13', handle: '@Teletrece' },
-  { id: 'dw-espanol', name: 'DW Español', hlsUrl: 'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/stream04/streamPlaylist.m3u8', useFallbackOnly: true },
-  { id: 'rt-espanol', name: 'RT Español', hlsUrl: 'https://rt-esp.rttv.com/dvr/rtesp/playlist.m3u8', useFallbackOnly: true },
-  { id: 'cgtn-espanol', name: 'CGTN Español', hlsUrl: 'https://news.cgtn.com/resource/live/espanol/cgtn-e.m3u8', useFallbackOnly: true },
+  { id: 'cnn-brasil', name: 'CNN Brasil', channelId: 'UCvdwhh_fDyWccR42-rReZLw', videoId: 'x9wz6mYhVeE' },
+  { id: 'jovem-pan', name: 'Jovem Pan News', channelId: 'UCP391YRAjSOdM_bwievgaZA', videoId: 'eTz4XgOQaAE' },
+  { id: 'record-news', name: 'Record News', channelId: 'UCuiLR4p6wQ3xLEm15pEn1Xw', videoId: 'mu_JppzGMwk' },
+  { id: 'tn-argentina', name: 'TN (Todo Noticias)', channelId: 'UCj6PcyLvpnIRT_2W_mwa9Aw', videoId: 'cb12KmMMDJA' },
+  { id: 'c5n', name: 'C5N', channelId: 'UCFgk2Q2mVO1BklRQhSv6p0w', videoId: 'rZtTUCxpPuI' },
+  { id: 'milenio', name: 'MILENIO', channelId: 'UCFxHplbcoJK9m70c4VyTIxg', videoId: 'fb4CmPLzu_M' },
+  { id: 'noticias-caracol', name: 'Noticias Caracol', channelId: 'UC2Xq2PK-got3Rtz9ZJ32hLQ', videoId: 'MYZi0THS3B0' },
+  { id: 'ntn24', name: 'NTN24', channelId: 'UCEJs1fTF3KszRJGxJY14VrA', videoId: 'jwPDuxta-p0' },
+  { id: 'dw-espanol', name: 'DW Español', hlsUrl: 'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/stream04/streamPlaylist.m3u8' },
+  { id: 'rt-espanol', name: 'RT Español', hlsUrl: 'https://rt-esp.rttv.com/dvr/rtesp/playlist.m3u8' },
   // Asia
-  { id: 'tbs-news', name: 'TBS NEWS DIG', handle: '@tbsnewsdig', fallbackVideoId: 'aUDm173E8k8' },
-  { id: 'ann-news', name: 'ANN News', handle: '@ANNnewsCH' },
-  { id: 'ntv-news', name: 'NTV News (Japan)', handle: '@ntv_news' },
-  { id: 'cti-news', name: 'CTI News (Taiwan)', handle: '@中天新聞CtiNews' },
-  { id: 'wion', name: 'WION', handle: '@WION' },
-  { id: 'ndtv', name: 'NDTV 24x7', handle: '@NDTV' },
-  { id: 'cgtn', name: 'CGTN', hlsUrl: 'https://news.cgtn.com/resource/live/english/cgtn-news.m3u8', useFallbackOnly: true },
-  { id: 'cna-asia', name: 'CNA (NewsAsia)', handle: '@channelnewsasia', fallbackVideoId: 'XWq5kBlakcQ' },
-  { id: 'nhk-world', name: 'NHK World Japan', handle: '@NHKWORLDJAPAN', fallbackVideoId: 'f0lYfG_vY_U' },
-  { id: 'arirang-news', name: 'Arirang News', handle: '@ArirangCoKrArirangNEWS', hlsUrl: 'https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8' },
-  { id: 'india-today', name: 'India Today', handle: '@indiatoday', fallbackVideoId: 'sYZtOFzM78M' },
-  { id: 'abp-news', name: 'ABP News', handle: '@ABPNews', hlsUrl: 'https://abplivetv.pc.cdn.bitgravity.com/httppush/abp_livetv/abp_abpnews/master.m3u8' },
-  // Middle East (defaults first)
-  { id: 'alarabiya', name: 'AlArabiya', handle: '@AlArabiya', fallbackVideoId: 'n7eQejkXbnM', useFallbackOnly: true },
-  { id: 'aljazeera', name: 'AlJazeera', handle: '@AlJazeeraEnglish', fallbackVideoId: 'gCNeDWCI0vo', useFallbackOnly: true },
-  { id: 'al-hadath', name: 'Al Hadath', handle: '@AlHadath', fallbackVideoId: 'xWXpl7azI8k', useFallbackOnly: true },
-  { id: 'sky-news-arabia', name: 'Sky News Arabia', handle: '@skynewsarabia', fallbackVideoId: 'U--OjmpjF5o' },
-  { id: 'trt-world', name: 'TRT World', handle: '@TRTWorld', fallbackVideoId: 'ABfFhWzWs0s' },
-  { id: 'iran-intl', name: 'Iran International', handle: '@IranIntl' },
-  { id: 'cgtn-arabic', name: 'CGTN Arabic', handle: '@CGTNArabic' },
-  { id: 'kan-11', name: 'Kan 11', handle: '@KAN11NEWS', fallbackVideoId: 'TCnaIE_SAtM' },
-  { id: 'i24-news', name: 'i24NEWS (Israel)', handle: '@i24NEWS_HE', fallbackVideoId: 'myKybZUK0IA' },
-  { id: 'asharq-news', name: 'Asharq News', handle: '@asharqnews', fallbackVideoId: 'f6VpkfV7m4Y', useFallbackOnly: true },
-  { id: 'aljazeera-arabic', name: 'AlJazeera Arabic', handle: '@AljazeeraChannel', fallbackVideoId: 'bNyUyrR0PHo', useFallbackOnly: true },
-  { id: 'aljazeera-mubasher', name: 'Al Jazeera Mubasher', hlsUrl: 'https://live-hls-web-ajm.getaj.net/AJM/index.m3u8', useFallbackOnly: true },
-  { id: 'alarabiya-business', name: 'Al Arabiya Business', hlsUrl: 'https://live.alarabiya.net/alarabiapublish/aswaaq.smil/playlist.m3u8', useFallbackOnly: true },
-  { id: 'al-qahera-news', name: 'Al Qahera News', hlsUrl: 'https://bcovlive-a.akamaihd.net/d30cbb3350af4cb7a6e05b9eb1bfd850/eu-west-1/6057955906001/playlist.m3u8', useFallbackOnly: true },
-  { id: 'press-tv', name: 'Press TV', hlsUrl: 'https://cdnlive.presstv.ir/cdnlive/smil:cdnlive.smil/playlist.m3u8', useFallbackOnly: true },
-  { id: 'dw-arabic', name: 'DW Arabic', hlsUrl: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/index.m3u8', useFallbackOnly: true },
-  { id: 'rt-arabic', name: 'RT Arabic', hlsUrl: 'https://rt-arb.rttv.com/dvr/rtarab/playlist.m3u8', useFallbackOnly: true },
-  { id: 'rudaw', name: 'Rudaw', hlsUrl: 'https://svs.itworkscdn.net/rudawlive/rudawlive.smil/playlist.m3u8', useFallbackOnly: true },
+  { id: 'tbs-news', name: 'TBS NEWS DIG', channelId: 'UC6AG81pAkf6Lbi_1VC5NmPA', videoId: '_LCSuCseeKk' },
+  { id: 'ann-news', name: 'ANN News', channelId: 'UCGCZAYq5Xxojl_tSXcVJhiQ', videoId: 'BIUuDiiMraM' },
+  { id: 'ntv-news', name: 'NTV News (Japan)', channelId: 'UCuTAXTexrhetbOe3zgskJBQ', videoId: 'iBMOtssMo3g' },
+  { id: 'wion', name: 'WION', channelId: 'UC_gUM8rL-Lrg6O3adPW9K1g', videoId: 'qFsYaQzVwnY' },
+  { id: 'ndtv', name: 'NDTV 24x7', channelId: 'UCZFMm1mMw0F81Z37aaEzTUA', videoId: 'PIxHcS1Mf4M', hlsUrl: 'https://ndtvindiaelemarchana.akamaized.net/hls/live/2003679/ndtvindia/master.m3u8' },
+  { id: 'cna-asia', name: 'CNA (NewsAsia)', channelId: 'UC83jt4dlz1Gjl58fzQrrKZg', videoId: '-PWMxjBgr0k' },
+  { id: 'nhk-world', name: 'NHK World Japan', channelId: 'UCSPEjw8F2nQDtmUKPFNF7_A', videoId: 'IimtbuqYIE8' },
+  { id: 'arirang-news', name: 'Arirang News', hlsUrl: 'https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8' },
+  { id: 'india-today', name: 'India Today', channelId: 'UCYPvAwZP8pZhSMW8qs7cVCw', videoId: 'wKKVtHdFCTM', hlsUrl: 'https://indiatodaylive.akamaized.net/hls/live/2014320/indiatoday/indiatodaylive/playlist.m3u8' },
+  { id: 'abp-news', name: 'ABP News', channelId: 'UCRWFSbif-RFENbBrSiez1DA', videoId: 'X6evdN0OOo4' },
+  // Middle East
+  { id: 'alarabiya', name: 'AlArabiya', channelId: 'UCahpxixMCwoANAftn6IxkTg', videoId: 'n7eQejkXbnM', hlsUrl: 'https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8' },
+  { id: 'aljazeera', name: 'AlJazeera', channelId: 'UCNye-wNBqNL5ZzHSJj3l8Bg', videoId: 'gCNeDWCI0vo', hlsUrl: 'https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8' },
+  { id: 'al-hadath', name: 'Al Hadath', channelId: 'UCrj5BGAhtWxDfqbza9T9hqA', videoId: 'au8t81S0tag', hlsUrl: 'https://av.alarabiya.net/alarabiapublish/alhadath.smil/playlist.m3u8' },
+  { id: 'sky-news-arabia', name: 'Sky News Arabia', channelId: 'UCIJXOvggjKtCagMfxvcCzAA', videoId: 'ppgTP8xQQsM', hlsUrl: 'https://live-stream.skynewsarabia.com/c-horizontal-channel/horizontal-stream/index.m3u8' },
+  { id: 'trt-world', name: 'TRT World', channelId: 'UC7fWeaHhqgM4Ry-RMpM2YYw', videoId: 'inJSphFFhaw', hlsUrl: 'https://tv-trtworld.medya.trt.com.tr/master.m3u8' },
+  { id: 'iran-intl', name: 'Iran International', channelId: 'UCat6bC0Wrqq9Bcq7EkH_yQw', videoId: '5JDxjsAVaGk' },
+  { id: 'i24-news', name: 'i24NEWS (Israel)', channelId: 'UCisowXt5wZkp2sR3rFh9lnQ', videoId: '-FxkTsghWRU' },
+  { id: 'asharq-news', name: 'Asharq News', channelId: 'UCRJUVYt9gjg8MnlGacySUdg', videoId: 'f6VpkfV7m4Y' },
+  { id: 'aljazeera-arabic', name: 'AlJazeera Arabic', channelId: 'UCfiwzLy-8yKzIbsmZTzxDgw', videoId: 'bNyUyrR0PHo', hlsUrl: 'https://live-hls-web-aja.getaj.net/AJA/index.m3u8' },
+  { id: 'aljazeera-mubasher', name: 'Al Jazeera Mubasher', hlsUrl: 'https://live-hls-web-ajm.getaj.net/AJM/index.m3u8' },
+  { id: 'alarabiya-business', name: 'Al Arabiya Business', hlsUrl: 'https://live.alarabiya.net/alarabiapublish/aswaaq.smil/playlist.m3u8' },
+  { id: 'dw-arabic', name: 'DW Arabic', hlsUrl: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/index.m3u8' },
+  { id: 'rt-arabic', name: 'RT Arabic', hlsUrl: 'https://rt-arb.rttv.com/dvr/rtarab/playlist.m3u8' },
   // Africa
-  { id: 'africanews', name: 'Africanews', handle: '@africanews' },
-  { id: 'channels-tv', name: 'Channels TV', handle: '@ChannelsTelevision' },
-  { id: 'ktn-news', name: 'KTN News', handle: '@ktnnews_kenya', fallbackVideoId: 'RmHtsdVb3mo' },
-  { id: 'enca', name: 'eNCA', handle: '@encanews' },
-  { id: 'sabc-news', name: 'SABC News', handle: '@SABCDigitalNews', hlsUrl: 'https://sabconetanw.cdn.mangomolo.com/news/smil:news.stream.smil/playlist.m3u8' },
-  { id: 'arise-news', name: 'Arise News', handle: '@AriseNewsChannel', fallbackVideoId: '4uHZdlX-DT4' },
+  { id: 'africanews', name: 'Africanews', channelId: 'UC1_E8NeF5QHY2dtdLRBCCLA', videoId: 'NQjabLGdP5g' },
+  { id: 'channels-tv', name: 'Channels TV', channelId: 'UCEXGDNclvmg6RW0vipJYsTQ', videoId: 'd4zDorDl5UE' },
+  { id: 'ktn-news', name: 'KTN News', channelId: 'UCKVsdeoHExltrWMuK0hOWmg', videoId: 'jnqEb8_IH_A' },
+  { id: 'sabc-news', name: 'SABC News', hlsUrl: 'https://sabconetanw.cdn.mangomolo.com/news/smil:news.stream.smil/chunklist_b250000_t64MjQwcA==.m3u8' },
+  { id: 'arise-news', name: 'Arise News', channelId: 'UCyEJX-kSj0kOOCS7Qlq2G7g', videoId: '3Yt__A3PDi8' },
   // Europe (additional)
-  { id: 'welt', name: 'WELT', handle: '@WELTVideoTV', fallbackVideoId: 'L-TNmYmaAKQ', geoAvailability: ['DE', 'AT', 'CH'] },
-  { id: 'tagesschau24', name: 'Tagesschau24', handle: '@tagesschau', fallbackVideoId: 'fC_q9TkO1uU' },
-  { id: 'euronews-fr', name: 'Euronews FR', handle: '@euronewsfr', fallbackVideoId: 'NiRIbKwAejk' },
-  { id: 'euronews-gr', name: 'Euronews GR', handle: '@euronewsgr' },
-  { id: 'skai-tv', name: 'SKAI TV', handle: '@skaitv' },
-  { id: 'ert-news', name: 'ERT News', handle: '@ertgr', hlsUrl: 'https://ertflix.ascdn.broadpeak.io/ertlive/ertnews/default/index.m3u8', useFallbackOnly: true },
-  { id: 'france24-fr', name: 'France 24 FR', handle: '@France24_fr', fallbackVideoId: 'l8PMl7tUDIE' },
-  { id: 'france-info', name: 'France Info', handle: '@franceinfo', fallbackVideoId: 'Z-Nwo-ypKtM' },
-  { id: 'bfmtv', name: 'BFMTV', handle: '@BFMTV', fallbackVideoId: 'smB_F6DW7cI' },
-  { id: 'tv5monde-info', name: 'TV5 Monde Info', handle: '@TV5MONDEInfo', hlsUrl: 'https://ott.tv5monde.com/Content/HLS/Live/channel(info)/index.m3u8', geoAvailability: ['FR', 'BE', 'CH', 'CA'] },
-  { id: 'nrk1', name: 'NRK1', handle: '@nrk', hlsUrl: 'https://nrk-nrk1.akamaized.net/21/0/hls/nrk_1/playlist.m3u8', geoAvailability: ['NO'] },
-  { id: 'aljazeera-balkans', name: 'Al Jazeera Balkans', handle: '@AlJazeeraBalkans', hlsUrl: 'https://live-hls-web-ajb.getaj.net/AJB/index.m3u8' },
+  { id: 'tagesschau24', name: 'Tagesschau24', hlsUrl: 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8' },
+  { id: 'euronews-fr', name: 'Euronews FR', channelId: 'UCW2QcKZiU8aUGg4yxCIditg', videoId: 'NiRIbKwAejk' },
+  { id: 'euronews-gr', name: 'Euronews GR', channelId: 'UC8HJZNfDPoySgW9DN3YGNaA', videoId: 'uWIhV9gQClg' },
+  { id: 'france-info', name: 'France Info', channelId: 'UCO6K_kkdP-lnSCiO3tPx7WA', videoId: 'NG7ZX42nZKc' },
+  { id: 'bfmtv', name: 'BFMTV', channelId: 'UCXwDLMDV86ldKoFVc_g8P0g', videoId: 'C15czQgHSrE' },
   // Oceania
-  { id: 'abc-news-au', name: 'ABC News Australia', handle: '@abcnewsaustralia', fallbackVideoId: 'vOTiJkg1voo' },
+  { id: 'abc-news-au', name: 'ABC News Australia', channelId: 'UCVgO39Bk5sMo66-6o6Spn6Q', videoId: 'vOTiJkg1voo' },
 ];
 
-const _REGION_ENTRIES: { key: string; labelKey: string; channelIds: string[] }[] = [
-  { key: 'na', labelKey: 'components.liveNews.regionNorthAmerica', channelIds: ['bloomberg', 'cnbc', 'yahoo', 'cnn', 'fox-news', 'newsmax', 'abc-news', 'cbs-news', 'nbc-news', 'cbc-news', 'ctv-news', 'reuters-tv', 'nasa'] },
-  { key: 'eu', labelKey: 'components.liveNews.regionEurope', channelIds: ['sky', 'euronews', 'dw', 'france24', 'bbc-news', 'gb-news', 'the-guardian', 'france24-en', 'phoenix', 'rtp3', 'welt', 'rtve', 'trt-haber', 'ntv-turkey', 'cnn-turk', 'tv-rain', 'rt', 'tvp-info', 'telewizja-republika', 'tagesschau24', 'euronews-fr', 'euronews-gr', 'skai-tv', 'ert-news', 'france24-fr', 'france-info', 'bfmtv', 'tv5monde-info', 'nrk1', 'aljazeera-balkans'] },
-  { key: 'latam', labelKey: 'components.liveNews.regionLatinAmerica', channelIds: ['cnn-brasil', 'jovem-pan', 'record-news', 'band-jornalismo', 'tn-argentina', 'c5n', 'milenio', 'noticias-caracol', 'ntn24', 't13', 'dw-espanol', 'rt-espanol', 'cgtn-espanol'] },
-  { key: 'asia', labelKey: 'components.liveNews.regionAsia', channelIds: ['tbs-news', 'ann-news', 'ntv-news', 'cti-news', 'cgtn', 'wion', 'ndtv', 'cna-asia', 'nhk-world', 'arirang-news', 'india-today', 'abp-news'] },
-  { key: 'me', labelKey: 'components.liveNews.regionMiddleEast', channelIds: ['alarabiya', 'aljazeera', 'al-hadath', 'sky-news-arabia', 'trt-world', 'iran-intl', 'press-tv', 'cgtn-arabic', 'kan-11', 'i24-news', 'asharq-news', 'aljazeera-arabic', 'aljazeera-mubasher', 'alarabiya-business', 'al-qahera-news', 'dw-arabic', 'rt-arabic', 'rudaw'] },
-  { key: 'africa', labelKey: 'components.liveNews.regionAfrica', channelIds: ['africanews', 'channels-tv', 'ktn-news', 'enca', 'sabc-news', 'arise-news'] },
-  { key: 'oc', labelKey: 'components.liveNews.regionOceania', channelIds: ['abc-news-au'] },
-];
-export const OPTIONAL_CHANNEL_REGIONS: { key: string; labelKey: string; channelIds: string[] }[] = [
-  ..._REGION_ENTRIES,
-];
 
-const DEFAULT_LIVE_CHANNELS = SITE_VARIANT === 'tech' ? TECH_LIVE_CHANNELS : SITE_VARIANT === 'happy' ? [] : FULL_LIVE_CHANNELS;
+const DEFAULT_LIVE_CHANNELS = SITE_VARIANT === 'tech' ? TECH_LIVE_CHANNELS : FULL_LIVE_CHANNELS;
 
 /** Default channel list for the current variant (for restore in channel management). */
 export function getDefaultLiveChannels(): LiveChannel[] {
   return [...DEFAULT_LIVE_CHANNELS];
-}
-
-/** Returns optional channels filtered by user country. Channels without geoAvailability pass through. */
-export function getFilteredOptionalChannels(userCountry: string | null): LiveChannel[] {
-  if (!userCountry) return OPTIONAL_LIVE_CHANNELS;
-  const uc = userCountry.toUpperCase();
-  return OPTIONAL_LIVE_CHANNELS.filter((c) => !c.geoAvailability || c.geoAvailability.includes(uc));
-}
-
-/** Returns region entries with geo-restricted channel IDs removed for the user's country. */
-export function getFilteredChannelRegions(userCountry: string | null): typeof OPTIONAL_CHANNEL_REGIONS {
-  if (!userCountry) return OPTIONAL_CHANNEL_REGIONS;
-  const filtered = getFilteredOptionalChannels(userCountry);
-  const allowedIds = new Set(filtered.map((c) => c.id));
-  return OPTIONAL_CHANNEL_REGIONS.map((r) => ({
-    ...r,
-    channelIds: r.channelIds.filter((id) => allowedIds.has(id)),
-  }));
 }
 
 export interface StoredLiveChannels {
@@ -237,78 +177,7 @@ const DEFAULT_STORED: StoredLiveChannels = {
   order: DEFAULT_LIVE_CHANNELS.map((c) => c.id),
 };
 
-const DIRECT_HLS_MAP: Readonly<Record<string, string>> = {
-  'sky': 'https://linear901-oo-hls0-prd-gtm.delivery.skycdp.com/17501/sde-fast-skynews/master.m3u8',
-  'euronews': 'https://dash4.antik.sk/live/test_euronews/playlist.m3u8',
-  'dw': 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8',
-  'france24': 'https://amg00106-france24-france24-samsunguk-qvpp8.amagi.tv/playlist/amg00106-france24-france24-samsunguk/playlist.m3u8',
-  'alarabiya': 'https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8',
-  'aljazeera': 'https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8',
-  'bloomberg': 'https://bloomberg.com/media-manifest/streams/us.m3u8',
-  'cnn': 'https://turnerlive.warnermediacdn.com/hls/live/586495/cnngo/cnn_slate/VIDEO_0_3564000.m3u8',
-  'abc-news': 'https://lnc-abc-news.tubi.video/index.m3u8',
-  'nbc-news': 'https://dai2.xumo.com/amagi_hls_data_xumo1212A-xumo-nbcnewsnow/CDN/master.m3u8',
-  'ndtv': 'https://ndtvindiaelemarchana.akamaized.net/hls/live/2003679/ndtvindia/master.m3u8',
-  'i24-news': 'https://bcovlive-a.akamaihd.net/6e3dd61ac4c34d6f8fb9698b565b9f50/eu-central-1/5377161796001/playlist-all_dvr.m3u8',
-  'cgtn-arabic': 'https://news.cgtn.com/resource/live/arabic/cgtn-a.m3u8',
-  'cbs-news': 'https://cbsn-us.cbsnstream.cbsnews.com/out/v1/55a8648e8f134e82a470f83d562deeca/master.m3u8',
-  'trt-world': 'https://tv-trtworld.medya.trt.com.tr/master.m3u8',
-  'sky-news-arabia': 'https://live-stream.skynewsarabia.com/c-horizontal-channel/horizontal-stream/index.m3u8',
-  'al-hadath': 'https://av.alarabiya.net/alarabiapublish/alhadath.smil/playlist.m3u8',
-  'rt': 'https://rt-glb.rttv.com/dvr/rtnews/playlist.m3u8',
-  'abc-news-au': 'https://abc-iview-mediapackagestreams-2.akamaized.net/out/v1/6e1cc6d25ec0480ea099a5399d73bc4b/index.m3u8',
-  'bbc-news': 'https://vs-hls-push-uk.live.fastly.md.bbci.co.uk/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/iptv_hd_abr_v1.m3u8',
-  'tagesschau24': 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8',
-  'india-today': 'https://indiatodaylive.akamaized.net/hls/live/2014320/indiatoday/indiatodaylive/playlist.m3u8',
-  'rudaw': 'https://svs.itworkscdn.net/rudawlive/rudawlive.smil/playlist.m3u8',
-  'kan-11': 'https://kan11.media.kan.org.il/hls/live/2024514/2024514/master.m3u8',
-  'tv5monde-info': 'https://ott.tv5monde.com/Content/HLS/Live/channel(info)/index.m3u8',
-  'arise-news': 'https://liveedge-arisenews.visioncdn.com/live-hls/arisenews/arisenews/arisenews_web/master.m3u8',
-  'nhk-world': 'https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index_4M.m3u8',
-  'cbc-news': 'https://cbcnewshd-f.akamaihd.net/i/cbcnews_1@8981/index_2500_av-p.m3u8',
-  'record-news': 'https://stream.ads.ottera.tv/playlist.m3u8?network_id=2116',
-  'abp-news': 'https://abplivetv.pc.cdn.bitgravity.com/httppush/abp_livetv/abp_abpnews/master.m3u8',
-  'nrk1': 'https://nrk-nrk1.akamaized.net/21/0/hls/nrk_1/playlist.m3u8',
-  'aljazeera-balkans': 'https://live-hls-web-ajb.getaj.net/AJB/index.m3u8',
-  'sabc-news': 'https://sabconetanw.cdn.mangomolo.com/news/smil:news.stream.smil/chunklist_b250000_t64MjQwcA==.m3u8',
-  'arirang-news': 'https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8',
-  'fox-news': 'https://247preview.foxnews.com/hls/live/2020027/fncv3preview/primary.m3u8',
-  'aljazeera-arabic': 'https://live-hls-web-aja.getaj.net/AJA/index.m3u8',
-  'cgtn': 'https://news.cgtn.com/resource/live/english/cgtn-news.m3u8',
-  'gb-news': 'https://live-gbnews.simplestreamcdn.com/live5/gbnews/bitrate1.isml/manifest.m3u8',
-  'reuters-tv': 'https://reuters-reutersnow-1-eu.rakuten.wurl.tv/playlist.m3u8',
-  'the-guardian': 'https://rakuten-guardian-1-ie.samsung.wurl.tv/playlist.m3u8',
-  'phoenix': 'https://zdf-hls-19.akamaized.net/hls/live/2016502/de/veryhigh/master.m3u8',
-  'ctv-news': 'https://pe-fa-lp02a.9c9media.com/live/News1Digi/p/hls/00000201/38ef78f479b07aa0/index/0c6a10a2/live/stream/h264/v1/3500000/manifest.m3u8',
-  'al-qahera-news': 'https://bcovlive-a.akamaihd.net/d30cbb3350af4cb7a6e05b9eb1bfd850/eu-west-1/6057955906001/playlist.m3u8',
-  'aljazeera-mubasher': 'https://live-hls-web-ajm.getaj.net/AJM/index.m3u8',
-  'alarabiya-business': 'https://live.alarabiya.net/alarabiapublish/aswaaq.smil/playlist.m3u8',
-  'rtp3': 'https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/playlist.m3u8?DVR=',
-  'dw-arabic': 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/index.m3u8',
-  'dw-espanol': 'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/stream04/streamPlaylist.m3u8',
-  'rt-arabic': 'https://rt-arb.rttv.com/dvr/rtarab/playlist.m3u8',
-  'rt-espanol': 'https://rt-esp.rttv.com/dvr/rtesp/playlist.m3u8',
-  'cgtn-espanol': 'https://news.cgtn.com/resource/live/espanol/cgtn-e.m3u8',
-  'press-tv': 'https://cdnlive.presstv.ir/cdnlive/smil:cdnlive.smil/playlist.m3u8',
-};
-
-interface ProxiedHlsEntry { url: string; referer: string; }
-const PROXIED_HLS_MAP: Readonly<Record<string, ProxiedHlsEntry>> = {
-  'cnbc': { url: 'https://cdn-ca2-na.lncnetworks.host/hls/cnbc_live/index.m3u8', referer: 'https://livenewschat.eu/' },
-};
-
 const IDLE_ACTIVITY_EVENTS = ['mousedown', 'keydown', 'scroll', 'touchstart', 'mousemove'] as const;
-
-if (import.meta.env.DEV) {
-  const allChannels = [...FULL_LIVE_CHANNELS, ...TECH_LIVE_CHANNELS, ...OPTIONAL_LIVE_CHANNELS];
-  for (const id of Object.keys(DIRECT_HLS_MAP)) {
-    const ch = allChannels.find(c => c.id === id);
-    if (!ch) console.error(`[LiveNews] DIRECT_HLS_MAP key '${id}' has no matching channel`);
-    else if (!ch.fallbackVideoId && !ch.hlsUrl && !ch.handle) {
-      console.error(`[LiveNews] Channel '${id}' in DIRECT_HLS_MAP lacks fallback (videoId/hlsUrl/handle)`);
-    }
-  }
-}
 
 export const BUILTIN_IDS = new Set([
   ...FULL_LIVE_CHANNELS.map((c) => c.id),
@@ -324,7 +193,7 @@ export function loadChannelsFromStorage(): LiveChannel[] {
   for (const c of TECH_LIVE_CHANNELS) channelMap.set(c.id, { ...c });
   for (const c of OPTIONAL_LIVE_CHANNELS) channelMap.set(c.id, { ...c });
   for (const c of stored.custom ?? []) {
-    if (c.id && (c.handle || c.hlsUrl)) channelMap.set(c.id, { ...c });
+    if (c.id && (c.videoId || c.channelId || c.hlsUrl)) channelMap.set(c.id, { ...c });
   }
   const overrides = stored.displayNameOverrides ?? {};
   for (const [id, name] of Object.entries(overrides)) {
@@ -380,16 +249,10 @@ export class LiveNewsPanel extends Panel {
   private playerElementId: string;
   private isPlayerReady = false;
   private currentVideoId: string | null = null;
-  private readonly youtubeOrigin: string | null;
-  private forceFallbackVideoForNextInit = false;
-
-  // Desktop: always use sidecar embed for YouTube (tauri:// origin gets 153).
-  // DIRECT_HLS_MAP channels use native <video> instead.
-  private useDesktopEmbedProxy = isDesktopRuntime();
-  private desktopEmbedIframe: HTMLIFrameElement | null = null;
-  private desktopEmbedRenderToken = 0;
+  private readonly youtubeOrigin: string;
+  /** Set once the stored stream id has failed and the channel's current stream is used instead. */
+  private useChannelStream = false;
   private suppressChannelClick = false;
-  private boundMessageHandler!: (e: MessageEvent) => void;
   private muteSyncInterval: ReturnType<typeof setInterval> | null = null;
   private static readonly MUTE_SYNC_POLL_MS = 500;
 
@@ -411,7 +274,7 @@ export class LiveNewsPanel extends Panel {
   constructor() {
     super({ id: 'live-news', title: t('panels.liveNews'), className: 'panel-wide', closable: true, collapsible: true });
     this.insertLiveCountBadge(OPTIONAL_LIVE_CHANNELS.length);
-    this.youtubeOrigin = LiveNewsPanel.resolveYouTubeOrigin();
+    this.youtubeOrigin = window.location.origin;
     this.playerElementId = `live-news-player-${Date.now()}`;
     this.channels = loadChannelsFromStorage();
     if (this.channels.length === 0) this.channels = getDefaultLiveChannels();
@@ -421,7 +284,6 @@ export class LiveNewsPanel extends Panel {
     this.createLiveButton();
     this.createMuteButton();
     this.createChannelSwitcher();
-    this.setupBridgeMessageListener();
     this.renderPlaceholder();
     this.setupLazyInit();
     this.setupIdleDetection();
@@ -493,83 +355,9 @@ export class LiveNewsPanel extends Panel {
     saveChannelsToStorage(this.channels);
   }
 
-  private getDirectHlsUrl(channelId: string): string | undefined {
-    const url = DIRECT_HLS_MAP[channelId];
-    if (!url) return undefined;
-    const failedAt = this.hlsFailureCooldown.get(channelId);
-    if (failedAt && Date.now() - failedAt < this.HLS_COOLDOWN_MS) return undefined;
-    return url;
-  }
-
-  private getProxiedHlsUrl(channelId: string): string | undefined {
-    if (!isDesktopRuntime()) return undefined;
-    const entry = PROXIED_HLS_MAP[channelId];
-    if (!entry) return undefined;
-    const failedAt = this.hlsFailureCooldown.get(channelId);
-    if (failedAt && Date.now() - failedAt < this.HLS_COOLDOWN_MS) return undefined;
-    return `http://127.0.0.1:${getLocalApiPort()}/api/hls-proxy?url=${encodeURIComponent(entry.url)}`;
-  }
-
-  private get embedOrigin(): string {
-    if (isDesktopRuntime()) return `http://localhost:${getLocalApiPort()}`;
-    try { return new URL(getRemoteApiBaseUrl()).origin; } catch { return 'https://worldmonitor.app'; }
-  }
-
-  private setupBridgeMessageListener(): void {
-    this.boundMessageHandler = (e: MessageEvent) => {
-      if (e.source !== this.desktopEmbedIframe?.contentWindow) return;
-      const expected = this.embedOrigin;
-      const localOrigin = getApiBaseUrl();
-      if (e.origin !== expected && (!localOrigin || e.origin !== localOrigin)) return;
-      const msg = e.data;
-      if (!msg || typeof msg !== 'object' || !msg.type) return;
-      if (msg.type === 'yt-ready') {
-        this.clearBotCheckTimeout();
-        this.isPlayerReady = true;
-        this.syncDesktopEmbedState();
-      } else if (msg.type === 'yt-error') {
-        this.clearBotCheckTimeout();
-        const code = Number(msg.code ?? 0);
-        if (code === 153 && this.activeChannel.fallbackVideoId &&
-          this.activeChannel.videoId !== this.activeChannel.fallbackVideoId) {
-          this.activeChannel.videoId = this.activeChannel.fallbackVideoId;
-          this.renderDesktopEmbed(true);
-        } else {
-          this.showEmbedError(this.activeChannel, code);
-        }
-      } else if (msg.type === 'yt-mute-state') {
-        const muted = msg.muted === true;
-        if (this.isMuted !== muted) {
-          this.isMuted = muted;
-          this.updateMuteIcon();
-        }
-      }
-    };
-    window.addEventListener('message', this.boundMessageHandler);
-  }
-
-  private static resolveYouTubeOrigin(): string | null {
-    const fallbackOrigin = SITE_VARIANT === 'tech'
-      ? 'https://worldmonitor.app'
-      : 'https://worldmonitor.app';
-
-    try {
-      const { protocol, origin, host } = window.location;
-      if (protocol === 'http:' || protocol === 'https:') {
-        // Desktop webviews commonly run from tauri.localhost which can trigger
-        // YouTube embed restrictions. Use canonical public origin instead.
-        if (host === 'tauri.localhost' || host.endsWith('.tauri.localhost')) {
-          return fallbackOrigin;
-        }
-        return origin;
-      }
-      if (protocol === 'tauri:' || protocol === 'asset:') {
-        return fallbackOrigin;
-      }
-    } catch {
-      // Ignore invalid location values.
-    }
-    return fallbackOrigin;
+  private getHlsUrl(channel: LiveChannel): string | undefined {
+    const failedAt = this.hlsFailureCooldown.get(channel.id);
+    return failedAt && Date.now() - failedAt < this.HLS_COOLDOWN_MS ? undefined : channel.hlsUrl;
   }
 
 
@@ -647,7 +435,7 @@ export class LiveNewsPanel extends Panel {
   }
 
   private syncMuteStateFromPlayer(): void {
-    if (this.useDesktopEmbedProxy || !this.player || !this.isPlayerReady) return;
+    if (!this.player || !this.isPlayerReady) return;
     const p = this.player as { getVolume?(): number; isMuted?(): boolean };
     const muted = typeof p.isMuted === 'function'
       ? p.isMuted()
@@ -677,9 +465,6 @@ export class LiveNewsPanel extends Panel {
       this.nativeVideoElement.load();
       this.nativeVideoElement = null;
     }
-
-    this.desktopEmbedIframe = null;
-    this.desktopEmbedRenderToken += 1;
     this.isPlayerReady = false;
     this.currentVideoId = null;
 
@@ -687,14 +472,10 @@ export class LiveNewsPanel extends Panel {
     if (this.playerContainer) {
       this.playerContainer.innerHTML = '';
 
-      if (!this.useDesktopEmbedProxy) {
-        // Recreate player element for JS API mode
-        this.playerElement = document.createElement('div');
-        this.playerElement.id = this.playerElementId;
-        this.playerContainer.appendChild(this.playerElement);
-      } else {
-        this.playerElement = null;
-      }
+      // Recreate player element for JS API mode
+      this.playerElement = document.createElement('div');
+      this.playerElement.id = this.playerElementId;
+      this.playerContainer.appendChild(this.playerElement);
     }
   }
 
@@ -728,7 +509,7 @@ export class LiveNewsPanel extends Panel {
     this.isPlaying = !this.isPlaying;
     this.wasPlayingBeforeIdle = this.isPlaying;
     this.updateLiveIndicator();
-    if (this.isPlaying && !this.player && !this.desktopEmbedIframe && !this.nativeVideoElement) {
+    if (this.isPlaying && !this.player && !this.nativeVideoElement) {
       this.ensurePlayerContainer();
       void this.initializePlayer();
     } else {
@@ -928,11 +709,32 @@ export class LiveNewsPanel extends Panel {
 
     requestAnimationFrame(() => overlay.classList.add('active'));
 
-    container.innerHTML = '<div style="padding:24px;color:var(--text-secondary)">Channel management is not available in this build.</div>';
+    const title = document.createElement('h2');
+    title.className = 'live-channels-list-title';
+    title.textContent = t('components.liveNews.channelSettings');
+    const list = document.createElement('div');
+    list.className = 'live-channels-list';
+    const shown = new Set(this.channels.map((c) => c.id));
+    for (const channel of OPTIONAL_LIVE_CHANNELS) {
+      const row = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = shown.has(channel.id);
+      box.addEventListener('change', () => {
+        if (box.checked) shown.add(channel.id);
+        else if (shown.size > 1) shown.delete(channel.id);
+        else box.checked = true;
+      });
+      row.append(box, channel.name);
+      list.appendChild(row);
+    }
+    container.append(title, list);
 
     const close = () => {
       overlay.remove();
       document.removeEventListener('keydown', onKey);
+      const known = new Map([...OPTIONAL_LIVE_CHANNELS, ...this.channels].map((c) => [c.id, c]));
+      saveChannelsToStorage([...shown].map((id) => known.get(id)).filter((c): c is LiveChannel => !!c));
       this.refreshChannelsFromStorage();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -963,40 +765,7 @@ export class LiveNewsPanel extends Panel {
     this.saveChannels();
   }
 
-  private async resolveChannelVideo(channel: LiveChannel, forceFallback = false): Promise<void> {
-    const useFallbackVideo = channel.useFallbackOnly || forceFallback;
-
-    if (this.getDirectHlsUrl(channel.id) || this.getProxiedHlsUrl(channel.id) || channel.hlsUrl) {
-      channel.videoId = channel.fallbackVideoId;
-      channel.isLive = true;
-      return;
-    }
-
-    if (useFallbackVideo) {
-      channel.videoId = channel.fallbackVideoId;
-      channel.isLive = false;
-      return;
-    }
-
-    // Skip fetchLiveVideoInfo for channels without handle (HLS-only)
-    if (!channel.handle) {
-      channel.videoId = channel.fallbackVideoId;
-      channel.isLive = false;
-      return;
-    }
-
-    const info = await fetchLiveVideoInfo(channel.handle);
-    channel.videoId = info.videoId || channel.fallbackVideoId;
-    channel.isLive = !!info.videoId;
-    // Don't re-apply an hlsUrl while the channel is on HLS failure cooldown —
-    // prevents an infinite retry loop in browsers (e.g. Firefox) that reject
-    // YouTube HLS manifests via CORS. The cooldown lets the embed fallback run.
-    const failedAt = this.hlsFailureCooldown.get(channel.id);
-    const hlsCooldownActive = failedAt !== undefined && Date.now() - failedAt < this.HLS_COOLDOWN_MS;
-    channel.hlsUrl = (!hlsCooldownActive && info.hlsUrl) ? info.hlsUrl : undefined;
-  }
-
-  private async switchChannel(channel: LiveChannel): Promise<void> {
+  private switchChannel(channel: LiveChannel): void {
     if (channel.id === this.activeChannel.id) return;
 
     this.activeChannel = channel;
@@ -1005,44 +774,11 @@ export class LiveNewsPanel extends Panel {
     this.channelSwitcher?.querySelectorAll('.live-channel-btn').forEach(btn => {
       const btnEl = btn as HTMLElement;
       btnEl.classList.toggle('active', btnEl.dataset.channelId === channel.id);
-      if (btnEl.dataset.channelId === channel.id) {
-        btnEl.classList.add('loading');
-      }
     });
-
-    await this.resolveChannelVideo(channel);
-    if (!this.element?.isConnected) return;
-
-    this.channelSwitcher?.querySelectorAll('.live-channel-btn').forEach(btn => {
-      const btnEl = btn as HTMLElement;
-      btnEl.classList.remove('loading');
-      if (btnEl.dataset.channelId === channel.id && !channel.videoId) {
-        btnEl.classList.add('offline');
-      }
-    });
-
-    if (this.getDirectHlsUrl(channel.id) || this.getProxiedHlsUrl(channel.id) || channel.hlsUrl) {
-      void this.renderNativeHlsPlayer();
-      return;
-    }
-
-    if (!channel.videoId || !/^[\w-]{10,12}$/.test(channel.videoId)) {
-      this.showOfflineMessage(channel);
-      return;
-    }
-
-    if (this.useDesktopEmbedProxy) {
-      this.renderDesktopEmbed(true);
-      return;
-    }
-
-    if (!this.player) {
-      this.ensurePlayerContainer();
-      void this.initializePlayer();
-      return;
-    }
-
-    this.syncPlayerState();
+    this.useChannelStream = false;
+    this.destroyPlayer();
+    this.ensurePlayerContainer();
+    void this.initializePlayer();
   }
 
   private showOfflineMessage(channel: LiveChannel): void {
@@ -1061,8 +797,8 @@ export class LiveNewsPanel extends Panel {
     this.destroyPlayer();
     const watchUrl = channel.videoId
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(channel.videoId)}`
-      : channel.handle
-      ? `https://www.youtube.com/${encodeURIComponent(channel.handle)}`
+      : channel.channelId
+      ? `https://www.youtube.com/channel/${encodeURIComponent(channel.channelId)}/live`
       : 'https://www.youtube.com';
     const safeName = escapeHtml(channel.name);
 
@@ -1086,100 +822,16 @@ export class LiveNewsPanel extends Panel {
     this.playerContainer = document.createElement('div');
     this.playerContainer.className = 'live-news-player';
 
-    if (!this.useDesktopEmbedProxy) {
-      this.playerElement = document.createElement('div');
-      this.playerElement.id = this.playerElementId;
-      this.playerContainer.appendChild(this.playerElement);
-    } else {
-      this.playerElement = null;
-    }
+    this.playerElement = document.createElement('div');
+    this.playerElement.id = this.playerElementId;
+    this.playerContainer.appendChild(this.playerElement);
 
     this.content.appendChild(this.playerContainer);
   }
 
-  private postToEmbed(msg: Record<string, unknown>): void {
-    if (!this.desktopEmbedIframe?.contentWindow) return;
-    this.desktopEmbedIframe.contentWindow.postMessage(msg, this.embedOrigin);
-  }
-
-  private syncDesktopEmbedState(): void {
-    this.postToEmbed({ type: this.isPlaying ? 'play' : 'pause' });
-    this.postToEmbed({ type: this.isMuted ? 'mute' : 'unmute' });
-  }
-
-  private renderDesktopEmbed(force = false): void {
-    if (!this.useDesktopEmbedProxy) return;
-    void this.renderDesktopEmbedAsync(force);
-  }
-
-  private async renderDesktopEmbedAsync(force = false): Promise<void> {
-    const videoId = this.activeChannel.videoId;
-    if (!videoId) {
-      this.showOfflineMessage(this.activeChannel);
-      return;
-    }
-
-    // Only recreate iframe when video ID changes (not for play/mute toggling).
-    if (!force && this.currentVideoId === videoId && this.desktopEmbedIframe) {
-      this.syncDesktopEmbedState();
-      return;
-    }
-
-    const renderToken = ++this.desktopEmbedRenderToken;
-    this.currentVideoId = videoId;
-    this.isPlayerReady = true;
-
-    // Always recreate if container was removed from DOM (e.g. showEmbedError replaced content).
-    if (!this.playerContainer || !this.playerContainer.parentElement) {
-      this.ensurePlayerContainer();
-    }
-
-    if (!this.playerContainer) {
-      return;
-    }
-
-    this.playerContainer.innerHTML = '';
-
-    // Use local sidecar embed — YouTube rejects tauri:// parent origin with error 153,
-    // and Vercel WAF blocks cloud bridge iframe loads. The sidecar serves the embed from
-    // http://127.0.0.1:PORT which YouTube accepts and has no WAF.
-    const quality = getStreamQuality();
-    const params = new URLSearchParams({
-      videoId,
-      autoplay: this.isPlaying ? '1' : '0',
-      mute: this.isMuted ? '1' : '0',
-    });
-    if (quality !== 'auto') params.set('vq', quality);
-    // origin = canonical site origin YouTube trusts for embed restrictions.
-    // parentOrigin = actual parent frame origin so postMessage round-trips work.
-    params.set('origin', this.youtubeOrigin || 'https://worldmonitor.app');
-    params.set('parentOrigin', window.location.origin);
-    const embedUrl = `http://localhost:${getLocalApiPort()}/api/youtube-embed?${params.toString()}`;
-
-    if (renderToken !== this.desktopEmbedRenderToken) {
-      return;
-    }
-
-    const iframe = document.createElement('iframe');
-    iframe.className = 'live-news-embed-frame';
-    iframe.src = embedUrl;
-    iframe.title = `${this.activeChannel.name} live feed`;
-    iframe.style.width = '100%';
-    iframe.style.height = '100%';
-    iframe.style.border = '0';
-    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; storage-access';
-    iframe.allowFullscreen = true;
-    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    iframe.setAttribute('loading', 'eager');
-
-    this.playerContainer.appendChild(iframe);
-    this.desktopEmbedIframe = iframe;
-    this.startBotCheckTimeout();
-  }
-
   private async renderNativeHlsPlayer(): Promise<void> {
-    const hlsUrl = this.getDirectHlsUrl(this.activeChannel.id) || this.getProxiedHlsUrl(this.activeChannel.id) || this.activeChannel.hlsUrl;
-    if (!hlsUrl || !(hlsUrl.startsWith('https://') || hlsUrl.startsWith('http://127.0.0.1'))) return;
+    const hlsUrl = this.getHlsUrl(this.activeChannel);
+    if (!hlsUrl || !hlsUrl.startsWith('https://')) return;
 
     this.destroyPlayer();
     this.ensurePlayerContainer();
@@ -1207,7 +859,6 @@ export class LiveNewsPanel extends Panel {
       video.removeAttribute('src');
       this.nativeVideoElement = null;
       this.hlsFailureCooldown.set(failedChannel.id, Date.now());
-      failedChannel.hlsUrl = undefined;
 
       if (this.activeChannel.id === failedChannel.id) {
         this.ensurePlayerContainer();
@@ -1341,25 +992,17 @@ export class LiveNewsPanel extends Panel {
   }
 
   private async initializePlayer(): Promise<void> {
-    if (!this.useDesktopEmbedProxy && !this.nativeVideoElement && this.player) return;
+    if (!this.nativeVideoElement && this.player) return;
 
-    const useFallbackVideo = this.activeChannel.useFallbackOnly || this.forceFallbackVideoForNextInit;
-    this.forceFallbackVideoForNextInit = false;
-    await this.resolveChannelVideo(this.activeChannel, useFallbackVideo);
-    if (!this.element?.isConnected) return;
-
-    if (this.getDirectHlsUrl(this.activeChannel.id) || this.getProxiedHlsUrl(this.activeChannel.id) || this.activeChannel.hlsUrl) {
+    if (this.getHlsUrl(this.activeChannel)) {
       void this.renderNativeHlsPlayer();
       return;
     }
 
-    if (!this.activeChannel.videoId || !/^[\w-]{10,12}$/.test(this.activeChannel.videoId)) {
+    const { videoId, channelId } = this.activeChannel;
+    const byChannel = Boolean(channelId) && (this.useChannelStream || !videoId);
+    if (!byChannel && !videoId) {
       this.showOfflineMessage(this.activeChannel);
-      return;
-    }
-
-    if (this.useDesktopEmbedProxy) {
-      this.renderDesktopEmbed(true);
       return;
     }
 
@@ -1407,19 +1050,16 @@ export class LiveNewsPanel extends Panel {
     try {
       this.player = new window.YT!.Player(this.playerElementId, {
       host: 'https://www.youtube.com',
-      videoId: this.activeChannel.videoId,
+      videoId: byChannel ? 'live_stream' : videoId!,
       playerVars: {
+        ...(byChannel && { channel: channelId }),
         autoplay: this.isPlaying ? 1 : 0,
         mute: this.isMuted ? 1 : 0,
         rel: 0,
         playsinline: 1,
         enablejsapi: 1,
-        ...(this.youtubeOrigin
-          ? {
-            origin: this.youtubeOrigin,
-            widget_referrer: this.youtubeOrigin,
-          }
-          : {}),
+        origin: this.youtubeOrigin,
+        widget_referrer: this.youtubeOrigin,
       },
       events: {
         onReady: () => {
@@ -1437,25 +1077,12 @@ export class LiveNewsPanel extends Panel {
           this.clearBotCheckTimeout();
           const errorCode = Number(event?.data ?? 0);
 
-          // Retry once with known fallback stream.
-          if (
-            errorCode === 153 &&
-            this.activeChannel.fallbackVideoId &&
-            this.activeChannel.videoId !== this.activeChannel.fallbackVideoId
-          ) {
+          // The stored stream has ended: ask for the channel's current one.
+          if (!byChannel && channelId) {
+            this.useChannelStream = true;
             this.destroyPlayer();
-            this.forceFallbackVideoForNextInit = true;
             this.ensurePlayerContainer();
             void this.initializePlayer();
-            return;
-          }
-
-          // Desktop-specific last resort: switch to cloud bridge embed.
-          if (errorCode === 153 && isDesktopRuntime()) {
-            this.useDesktopEmbedProxy = true;
-            this.destroyPlayer();
-            this.ensurePlayerContainer();
-            this.renderDesktopEmbed(true);
             return;
           }
 
@@ -1495,8 +1122,8 @@ export class LiveNewsPanel extends Panel {
     const channel = this.activeChannel;
     const watchUrl = channel.videoId
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(channel.videoId)}`
-      : channel.handle
-      ? `https://www.youtube.com/${encodeURIComponent(channel.handle)}`
+      : channel.channelId
+      ? `https://www.youtube.com/channel/${encodeURIComponent(channel.channelId)}/live`
       : 'https://www.youtube.com';
 
     this.destroyPlayer();
@@ -1526,11 +1153,7 @@ export class LiveNewsPanel extends Panel {
     retryBtn.textContent = t('common.retry') || 'Retry';
     retryBtn.addEventListener('click', () => {
       this.ensurePlayerContainer();
-      if (this.useDesktopEmbedProxy) {
-        this.renderDesktopEmbed(true);
-      } else {
-        void this.initializePlayer();
-      }
+      void this.initializePlayer();
     });
 
     const ytLink = document.createElement('a');
@@ -1547,16 +1170,7 @@ export class LiveNewsPanel extends Panel {
 
   private async openYouTubeSignIn(): Promise<void> {
     const youtubeLoginUrl = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/';
-    if (isDesktopRuntime()) {
-      try {
-        const { tryInvokeTauri } = await import('@/services/tauri-bridge');
-        await tryInvokeTauri('open_youtube_login');
-      } catch {
-        window.open(youtubeLoginUrl, '_blank');
-      }
-    } else {
-      window.open(youtubeLoginUrl, '_blank');
-    }
+    window.open(youtubeLoginUrl, '_blank');
   }
 
   private syncPlayerState(): void {
@@ -1568,16 +1182,6 @@ export class LiveNewsPanel extends Panel {
         void this.initializePlayer();
       } else {
         this.syncNativeVideoState();
-      }
-      return;
-    }
-
-    if (this.useDesktopEmbedProxy) {
-      const videoId = this.activeChannel.videoId;
-      if (videoId && this.currentVideoId !== videoId) {
-        this.renderDesktopEmbed(true);
-      } else {
-        this.syncDesktopEmbedState();
       }
       return;
     }
@@ -1645,8 +1249,7 @@ export class LiveNewsPanel extends Panel {
     this.channels = loadChannelsFromStorage();
     if (this.channels.length === 0) this.channels = getDefaultLiveChannels();
     if (!this.channels.some((c) => c.id === this.activeChannel.id)) {
-      this.activeChannel = this.channels[0]!;
-      void this.switchChannel(this.activeChannel);
+      this.switchChannel(this.channels[0]!);
     }
     this.refreshChannelSwitcher();
   }
@@ -1670,7 +1273,6 @@ export class LiveNewsPanel extends Panel {
 
     document.removeEventListener('visibilitychange', this.boundVisibilityHandler);
     document.removeEventListener('keydown', this.boundFullscreenEscHandler);
-    window.removeEventListener('message', this.boundMessageHandler);
     if (this.isFullscreen) this.toggleFullscreen();
     if (this.idleDetectionEnabled) {
       IDLE_ACTIVITY_EVENTS.forEach(event => {
