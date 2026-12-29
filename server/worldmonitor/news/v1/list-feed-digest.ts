@@ -21,8 +21,9 @@ const VALID_VARIANTS = new Set(['full', 'tech', 'finance', 'commodity', 'energy'
 const fallbackDigestCache = new Map<string, { data: ListFeedDigestResponse; ts: number }>();
 const ITEMS_PER_FEED = 5;
 const MAX_ITEMS_PER_CATEGORY = 20;
-const FEED_TIMEOUT_MS = 8_000;
-const OVERALL_DEADLINE_MS = 25_000;
+const FEED_TIMEOUT_MS = 5_000;
+/** A first visitor waits at most this long; feeds left out come with the next renewal. */
+const OVERALL_DEADLINE_MS = 12_000;
 /** Workers keep six outgoing connections open per request; more would wait and time out. */
 const FEED_CONCURRENCY = 6;
 
@@ -350,6 +351,8 @@ const CACHE_TTL_HEALTHY_S = 3600;
 const CACHE_TTL_EMPTY_S = 300;
 /** How long the last good copy of a feed may stand in while it fails. */
 const FEED_STALE_S = 24 * 3600;
+/** An expired digest is still shown this long while a new one is built. */
+const DIGEST_STALE_S = 6 * 3600;
 
 async function fetchAndParseRss(
   feed: ServerFeed,
@@ -753,6 +756,8 @@ export async function listFeedDigest(
         const totalItems = Object.values(result.categories).reduce((sum, b) => sum + b.items.length, 0);
         return totalItems > 0 ? result : null;
       },
+      120,
+      DIGEST_STALE_S,
     );
 
     if (fresh === null) {
