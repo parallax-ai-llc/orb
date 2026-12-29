@@ -2,6 +2,7 @@
 // - /api/* runs the handlers in api/ (routes.generated.ts).
 // - Everything else is the Vite build in dist/ (ASSETS), with index.html as
 //   the SPA fallback.
+import { background } from '../server/_shared/cache';
 import { API_ROUTES, type ApiRoute } from './routes.generated';
 
 interface Env {
@@ -52,7 +53,7 @@ function applyHeaders(pathname: string, response: Response): Response {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: { waitUntil(task: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
 
@@ -60,7 +61,7 @@ export default {
       return Response.redirect(new URL('/.well-known/security.txt', url).toString(), 308);
     }
     if (pathname === '/api' || pathname.startsWith('/api/')) {
-      return applyHeaders(pathname, await handleApi(pathname, request));
+      return applyHeaders(pathname, await background.run((task) => ctx.waitUntil(task), () => handleApi(pathname, request)));
     }
 
     // html_handling is "none" (so /offline.html is served as is) and "/" maps to index.html here.

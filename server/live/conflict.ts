@@ -12,7 +12,7 @@ import type { AirportDelayAlert } from '../../src/generated/server/worldmonitor/
 import type { Satellite } from '../../src/generated/server/worldmonitor/intelligence/v1/service_server';
 import { MONITORED_AIRPORTS } from '../../src/config/airports';
 import { countryCode } from './countries';
-import { csvRecords, fetchJson, fetchOk, fetchText, parseCsv, round, xmlBlocks, xmlText } from './http';
+import { csvRecords, fetchJson, fetchOk, fetchText, parseCsv, round, withRetry, xmlBlocks, xmlText } from './http';
 import { POSTURE_THEATERS } from './theaters';
 
 // ---- UCDP candidate events (CC BY 4.0), monthly CSV releases ----
@@ -313,8 +313,8 @@ const blank = (v: string | undefined) => (!v || v.trim() === '-0-' ? '' : v.trim
 
 export async function sanctionsPressure(): Promise<ListSanctionsPressureResponse> {
   const [sdnResponse, addresses] = await Promise.all([
-    fetchOk(`${OFAC}/SDN.CSV`, 'text/csv', 45_000),
-    fetchText(`${OFAC}/ADD.CSV`, 45_000),
+    withRetry(() => fetchOk(`${OFAC}/SDN.CSV`, 'text/csv', 20_000)),
+    withRetry(() => fetchText(`${OFAC}/ADD.CSV`, 20_000)),
   ]);
   const published = Date.parse(sdnResponse.headers.get('last-modified') ?? '') || Date.now();
   // ADD.CSV: entity number, address number, street, city, country.
