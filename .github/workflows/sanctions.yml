@@ -1,0 +1,38 @@
+# Copies the OFAC sanctions summary to the data branch once a day.
+# The site reads it from there because OFAC does not answer Cloudflare.
+name: Sanctions data
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sanctions-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes tsx@4.21.0 scripts/update-sanctions.ts "$RUNNER_TEMP/sanctions.json"
+      - name: Commit to the data branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch --depth 1 origin data; then
+            git checkout -f -B data FETCH_HEAD
+          else
+            git checkout --orphan data
+            git rm -rfq .
+          fi
+          cp "$RUNNER_TEMP/sanctions.json" sanctions.json
+          git add sanctions.json
+          git commit -m "Update sanctions data"
+          git push origin data

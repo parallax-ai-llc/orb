@@ -10,6 +10,7 @@ import * as conflict from './conflict';
 import * as economy from './economy';
 import * as hazards from './hazards';
 import * as pan from './pan';
+import { sanctionsPressure } from './sanctions';
 import * as registries from './registries';
 import * as signals from './signals';
 
@@ -50,7 +51,7 @@ export const LIVE_SOURCES: Record<string, LiveSource> = {
   'military:flights:v1': { ttl: 5 * MINUTE, load: conflict.militaryFlights },
   'theater-posture:sebuf:v1': theaters,
   'maritime:snapshot:v1': { ttl: 5 * MINUTE, load: conflict.vesselSnapshot },
-  'sanctions:pressure:v1': { ttl: 24 * HOUR, load: conflict.sanctionsPressure },
+  'sanctions:pressure:v1': { ttl: 6 * HOUR, load: sanctionsPressure },
   'intelligence:advisories:v1': { ttl: 3 * HOUR, load: conflict.securityAdvisories },
   'aviation:delays:faa:v1': { ttl: 5 * MINUTE, load: conflict.faaDelays },
   'intelligence:satellites:tle:v1': { ttl: 6 * HOUR, load: conflict.satellites },
