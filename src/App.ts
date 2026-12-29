@@ -22,7 +22,6 @@ import type { ParsedMapUrlState } from '@/utils';
 import { SignalModal, IntelligenceGapBadge, BreakingNewsBanner } from '@/components';
 import { initBreakingNewsAlerts, destroyBreakingNewsAlerts } from '@/services/breaking-news-alerts';
 import type { ServiceStatusPanel } from '@/components/ServiceStatusPanel';
-import type { StablecoinPanel } from '@/components/StablecoinPanel';
 import type { StrategicPosturePanel } from '@/components/StrategicPosturePanel';
 import type { StrategicRiskPanel } from '@/components/StrategicRiskPanel';
 import type { FaoFoodPriceIndexPanel } from '@/components/FaoFoodPriceIndexPanel';
@@ -221,15 +220,10 @@ export class App {
     };
 
     const shouldPrime = (id: string): boolean => forceAll || this.isPanelNearViewport(id);
-    const shouldPrimeAny = (ids: string[]): boolean => forceAll || this.isAnyPanelNearViewport(ids);
 
     if (shouldPrime('service-status')) {
       const panel = this.state.panels['service-status'] as ServiceStatusPanel | undefined;
       if (panel) primeTask('service-status', () => panel.fetchStatus());
-    }
-    if (shouldPrime('stablecoins')) {
-      const panel = this.state.panels.stablecoins as StablecoinPanel | undefined;
-      if (panel) primeTask('stablecoins', () => panel.fetchData());
     }
     if (shouldPrime('fao-food-price-index')) {
       const panel = this.state.panels['fao-food-price-index'] as FaoFoodPriceIndexPanel | undefined;
@@ -257,9 +251,6 @@ export class App {
     if (shouldPrime('cot-positioning')) {
       const panel = this.state.panels['cot-positioning'] as CotPositioningPanel | undefined;
       if (panel) primeTask('cot-positioning', () => panel.fetchData());
-    }
-    if (shouldPrimeAny(['crypto', 'crypto-heatmap', 'defi-tokens', 'ai-tokens', 'other-tokens'])) {
-      primeTask('crypto', () => this.dataLoader.loadCrypto());
     }
 
     if (tasks.length > 0) {
@@ -777,7 +768,7 @@ export class App {
     this.dataLoader.syncDataFreshnessWithLayers();
     await preloadCountryGeometry();
     // Prime panel-specific data concurrently with bulk loading.
-    // primeVisiblePanelData owns ETF, Stablecoins, Gulf Economies, etc. that
+    // primeVisiblePanelData owns service status, yield curve, etc. that
     // are NOT part of loadAllData. Running them in parallel prevents those
     // panels from being blocked when a loadAllData batch is slow.
     window.addEventListener('scroll', this.handleViewportPrime, { passive: true });
@@ -916,12 +907,6 @@ export class App {
 
     // Happy variant only refreshes news -- skip all geopolitical/financial/military refreshes
     this.refreshScheduler.registerAll([
-      {
-        name: 'crypto',
-        fn: () => this.dataLoader.loadCrypto(),
-        intervalMs: REFRESH_INTERVALS.markets,
-        condition: () => this.isAnyPanelNearViewport(['crypto', 'crypto-heatmap', 'defi-tokens', 'ai-tokens', 'other-tokens']),
-      },
       { name: 'natural', fn: () => this.dataLoader.loadNatural(), intervalMs: REFRESH_INTERVALS.natural, condition: () => this.state.mapLayers.natural },
       { name: 'weather', fn: () => this.dataLoader.loadWeatherAlerts(), intervalMs: REFRESH_INTERVALS.weather, condition: () => this.state.mapLayers.weather },
       { name: 'firms', fn: () => this.dataLoader.loadFirmsData(), intervalMs: REFRESH_INTERVALS.firms, condition: () => this.shouldRefreshFirms() },
@@ -935,12 +920,6 @@ export class App {
       () => (this.state.panels['service-status'] as ServiceStatusPanel).fetchStatus(),
       REFRESH_INTERVALS.serviceStatus,
       () => this.isPanelNearViewport('service-status')
-    );
-    this.refreshScheduler.scheduleRefresh(
-      'stablecoins',
-      () => (this.state.panels.stablecoins as StablecoinPanel).fetchData(),
-      REFRESH_INTERVALS.stablecoins,
-      () => this.isPanelNearViewport('stablecoins')
     );
     this.refreshScheduler.scheduleRefresh(
       'strategic-posture',

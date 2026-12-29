@@ -268,24 +268,6 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = {
       { name: 'Oil & Gas', url: gn('(oil price OR OPEC OR "natural gas" OR pipeline OR LNG) when:2d') },
       { name: 'Gold & Metals', url: gn('("gold price" OR "silver price" OR "precious metals" OR "copper price") when:2d') },
     ],
-    crypto: [
-      { name: 'CoinDesk', url: 'https://news.google.com/rss/search?q=site:coindesk.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Cointelegraph', url: 'https://cointelegraph.com/rss' },
-      { name: 'The Block', url: 'https://news.google.com/rss/search?q=site:theblock.co+when:1d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Decrypt', url: 'https://decrypt.co/feed' },
-      // Blockworks REMOVED in parity with src/config/feeds.ts (PR #3715
-      // review). blockworks.co/feed is Cloudflare-blocked from both Vercel
-      // edge AND Railway egress, AND Google News returns 0 items for
-      // site:blockworks.co. The Block (above) covers the same
-      // institutional-crypto territory; no coverage lost.
-      { name: 'The Defiant', url: 'https://thedefiant.io/feed' },
-      { name: 'Bitcoin Magazine', url: 'https://bitcoinmagazine.com/feed' },      { name: 'CryptoSlate', url: 'https://cryptoslate.com/feed/' },
-      { name: 'Unchained', url: 'https://unchainedcrypto.com/feed/' },
-      { name: 'DeFi News', url: 'https://news.google.com/rss/search?q=(DeFi+OR+"decentralized+finance")+when:3d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Bloomberg Crypto', url: 'https://news.google.com/rss/search?q=bloomberg+crypto+when:1d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Reuters Crypto', url: 'https://news.google.com/rss/search?q=reuters+crypto+when:1d&hl=en-US&gl=US&ceid=US:en' },      { name: 'NFT News', url: 'https://news.google.com/rss/search?q=(NFT+OR+"non-fungible")+when:3d&hl=en-US&gl=US&ceid=US:en' },
-      { name: 'Stablecoin Policy', url: 'https://news.google.com/rss/search?q=(stablecoin+regulation+OR+"stablecoin+bill")+when:7d&hl=en-US&gl=US&ceid=US:en' },
-    ],
     centralbanks: [
       { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
       { name: 'ECB Watch', url: 'https://news.google.com/rss/search?q=("European+Central+Bank"+OR+ECB+OR+Lagarde)+monetary+policy+when:3d&hl=en-US&gl=US&ceid=US:en' },

@@ -31,7 +31,6 @@ const from = <T>(key: string, map: (value: T) => unknown) => async () => {
   return map(value as T);
 };
 
-const crypto = (map: (book: economy.CryptoBook) => unknown): LiveSource => ({ ttl: 5 * MINUTE, load: from('live:crypto-book', map) });
 const theaters: LiveSource = {
   ttl: 5 * MINUTE,
   load: from<Awaited<ReturnType<typeof conflict.militaryFlights>>>('military:flights:v1', ({ flights }) => conflict.theaterPosture(flights)),
@@ -56,13 +55,6 @@ export const LIVE_SOURCES: Record<string, LiveSource> = {
   'aviation:delays:faa:v1': { ttl: 5 * MINUTE, load: conflict.faaDelays },
   'intelligence:satellites:tle:v1': { ttl: 6 * HOUR, load: conflict.satellites },
 
-  'live:crypto-book': { ttl: 5 * MINUTE, load: economy.cryptoBook },
-  'market:crypto:v1': crypto(economy.cryptoQuotes),
-  'market:crypto-sectors:v1': crypto(economy.cryptoSectors),
-  'market:defi-tokens:v1': crypto((b) => economy.tokenList('defi', b)),
-  'market:ai-tokens:v1': crypto((b) => economy.tokenList('ai', b)),
-  'market:other-tokens:v1': crypto((b) => economy.tokenList('other', b)),
-  'market:stablecoins:v1': crypto(economy.stablecoinMarkets),
   'market:cot:v1': { ttl: 12 * HOUR, load: economy.cotPositioning },
   'economic:yield-curve-eu:v1': { ttl: 6 * HOUR, load: economy.euYieldCurve },
   'economic:ecb-fx-rates:v1': { ttl: 6 * HOUR, load: economy.ecbFxRates },

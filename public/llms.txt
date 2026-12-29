@@ -13,7 +13,7 @@ Orb aggregates public feeds (PAN, UCDP, GDELT, adsb.lol, Digitraffic AIS, NASA F
 - [Nuclear and critical infrastructure mapping](https://orb.parallax.kr/): reactors, refineries, pipelines, grid nodes, submarine cables.
 - [Space weather](https://orb.parallax.kr/): geomagnetic activity, solar flares and NOAA alerts.
 - [Country Instability Index (CII)](https://orb.parallax.kr/): composite scoring across conflict, economic, and infrastructure signals.
-- [Markets and macro](https://orb.parallax.kr/): government bond yields, euro exchange rates, futures positioning, food prices, gas storage and crypto.
+- [Markets and macro](https://orb.parallax.kr/): government bond yields, euro exchange rates, futures positioning, food prices and gas storage.
 - [Earthquakes and natural disasters](https://orb.parallax.kr/): USGS seismic feed, tsunami advisories, severe weather alerts.
 - [Exploited vulnerabilities](https://orb.parallax.kr/): the CISA catalogue of flaws used in attacks.
 

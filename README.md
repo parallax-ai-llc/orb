@@ -50,7 +50,7 @@ A single-purpose OSINT console focused on situational awareness:
 - **Space weather** and **exploited vulnerabilities**
 - **Nuclear, pipeline, storage and submarine cable mapping**
 - **Country Instability Index (CII)** scoring
-- **Yields, exchange rates, futures positioning, food prices, gas storage, crypto**
+- **Yields, exchange rates, futures positioning, food prices, gas storage**
 - **Live news channels and webcams**
 
 5 dashboard variants (`Global`, `Tech`, `Finance`, `Commodity`, `Energy`) share one
@@ -91,7 +91,7 @@ npm run dev
 
 Open <http://localhost:3000>. The app runs with no environment variables.
 
-The only key it can use is a free CoinGecko Demo key; see `.env.example`.
+No API keys are needed. Optional settings are in `.env.example`.
 
 | Command | What it does |
 | --- | --- |
@@ -129,7 +129,6 @@ serves the last good copy for up to a day when the source fails.
 | Euro yields and exchange rates | European Central Bank | Free with citation |
 | Debt, development indicators | IMF, World Bank | Free with citation / CC BY 4.0 |
 | Food prices | FAO | Free with citation |
-| Crypto | [Powered by CoinGecko](https://www.coingecko.com) | API terms, attribution |
 | Pipelines, storage sites | World Monitor registries, Global Energy Monitor | CC BY 4.0 |
 
 ---
@@ -190,7 +189,7 @@ stating that you changed the files and the date of any change"):
   jobs are replaced by `server/live/`. Panels, layers, routes and keys that
   depended on paid, closed or non-redistributable services are removed (ACLED,
   Finnhub, Yahoo Finance quotes, FRED, OpenSky, Wingbits, AviationStack,
-  AISStream, Polymarket, Cloudflare Radar, Telegram, LLM providers and others),
+  AISStream, Polymarket, CoinGecko crypto prices, Cloudflare Radar, Telegram, LLM providers and others),
   with the remaining Clerk, Convex, Dodo and desktop-app code. Added: PAN topics,
   deals and map layer, exploited vulnerabilities, space weather, euro exchange
   rates, US gas storage. Live channels, webcams and RSS feeds rechecked

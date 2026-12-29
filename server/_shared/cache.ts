@@ -19,7 +19,7 @@ export function setCachedJson(key: string, value: unknown, ttlSeconds: number): 
 /** Runs the fetcher on a miss. Calls that miss together share one run. */
 export async function cachedFetchJson<T extends object>(
   key: string,
-  ttlSeconds: number,
+  ttlSeconds: number | ((value: T) => number),
   fetcher: () => Promise<T | null>,
   emptyTtlSeconds = 120,
 ): Promise<T | null> {
@@ -32,7 +32,8 @@ export async function cachedFetchJson<T extends object>(
 
   const task = fetcher()
     .then(async (result) => {
-      await setCachedJson(key, result ?? EMPTY, result ? ttlSeconds : emptyTtlSeconds);
+      const ttl = result === null ? emptyTtlSeconds : typeof ttlSeconds === 'function' ? ttlSeconds(result) : ttlSeconds;
+      await setCachedJson(key, result ?? EMPTY, ttl);
       return result;
     })
     .finally(() => inflight.delete(key));

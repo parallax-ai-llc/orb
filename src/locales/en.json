@@ -188,7 +188,6 @@
     "sourceRegionMarkets": "Markets & Analysis",
     "sourceRegionFixedIncomeFx": "Fixed Income & FX",
     "sourceRegionCommodities": "Commodities",
-    "sourceRegionCryptoDigital": "Crypto & Digital",
     "sourceRegionCentralBanks": "Central Banks & Economy",
     "sourceRegionDeals": "Deals & Corporate",
     "sourceRegionFinRegulation": "Financial Regulation",
@@ -210,7 +209,6 @@
     "panelCatMarkets": "Markets",
     "panelCatFixedIncomeFx": "Fixed Income & FX",
     "panelCatCommodities": "Commodities",
-    "panelCatCryptoDigital": "Crypto & Digital",
     "panelCatCentralBanks": "Central Banks & Econ",
     "panelCatDeals": "Deals & Institutional",
     "panelCatGulfMena": "Gulf & MENA",
@@ -244,12 +242,10 @@
     "thinktanks": "Think Tanks",
     "finance": "Financial",
     "tech": "Technology",
-    "crypto": "Crypto",
     "ai": "AI/ML",
     "layoffs": "Layoffs Tracker",
     "monitors": "My Monitors",
     "satelliteFires": "Fires",
-    "stablecoins": "Stablecoins",
     "ucdpEvents": "Armed Conflict Events",
     "displacement": "UNHCR Displacement",
     "climate": "Climate Anomalies",
@@ -657,16 +653,6 @@
       "tooltip": "<strong>Tech Hub Activity</strong><br>Shows tech hubs with the most news activity.<br><br><em>Activity levels:</em><br>• <span style=\"color: #00ff88\">High</span> — Breaking news or 50+ score<br>• <span style=\"color: #ffc800\">Elevated</span> — Score 20-49<br>• <span style=\"color: #888\">Low</span> — Score below 20<br><br>Click a hub to zoom to its location.",
       "noActive": "No active tech hubs",
       "infoTooltip": "<strong>Tech Hub Activity</strong><br>Shows tech hubs with the most news activity.<br><br><em>Activity levels:</em><br>• <span style=\"color: {{highColor}}\">High</span> — Breaking news or 50+ score<br>• <span style=\"color: {{elevatedColor}}\">Elevated</span> — Score 20-49<br>• <span style=\"color: {{lowColor}}\">Low</span> — Score below 20<br><br>Click a hub to zoom to its location."
-    },
-    "stablecoins": {
-      "pegHealth": "Peg Health",
-      "supplyVolume": "Supply & Volume",
-      "unavailable": "Stablecoin data temporarily unavailable",
-      "token": "Token",
-      "mcap": "MCap",
-      "vol24h": "24h Vol",
-      "chg24h": "24h Chg",
-      "infoTooltip": "<strong>Stablecoins</strong> Peg health, market cap, and 24h volume for major USD-pegged tokens (USDT, USDC, DAI, BUSD). A broken peg signals systemic risk."
     },
     "status": {
       "dataFeeds": "Data Feeds",
@@ -1357,18 +1343,6 @@
     },
     "disasterCorrelation": {
       "infoTooltip": "<strong>Disaster Cascade</strong> Detects converging natural disaster and infrastructure signals:<ul><li>Correlates earthquakes, wildfires, floods, and weather extremes</li><li>Tracks cascading effects on infrastructure and supply chains</li><li>Highlights regions with compounding disaster risk</li></ul>Click a card to zoom to the affected region."
-    },
-    "crypto": {
-      "infoTooltip": "<strong>Crypto</strong> Live prices, 24h changes, and volume for major cryptocurrencies. Data sourced from CoinGecko."
-    },
-    "defiTokens": {
-      "infoTooltip": "<strong>DeFi Tokens</strong> Prices and 24h/7d performance for major decentralized finance protocol tokens — DEXes, lending platforms, and yield protocols."
-    },
-    "aiTokens": {
-      "infoTooltip": "<strong>AI Tokens</strong> Prices and 24h/7d performance for AI and machine learning sector tokens — compute networks, decentralized AI infrastructure, and data protocols."
-    },
-    "altTokens": {
-      "infoTooltip": "<strong>Alt Tokens</strong> Prices and 24h/7d performance for alternative and emerging crypto tokens outside the major-cap tiers."
     },
     "centralBankWatch": {
       "infoTooltip": "<strong>Central Bank Watch</strong> Latest statements, rate decisions, and communications from the Federal Reserve, ECB, Bank of England, and other major central banks worldwide."
@@ -2144,7 +2118,6 @@
     "dataTemporarilyUnavailable": "Data temporarily unavailable",
     "upstreamUnavailable": "Upstream API unavailable — will retry automatically",
     "loadingUcdpEvents": "Loading armed conflict events",
-    "loadingStablecoins": "Loading stablecoins...",
     "scanningThermalData": "Scanning thermal data",
     "calculatingExposure": "Calculating exposure",
     "computingSignals": "Computing signals...",
@@ -2157,7 +2130,6 @@
     "failedIntelFeed": "Intelligence feed temporarily unavailable",
     "failedMarketData": "Market data temporarily unavailable",
     "failedSectorData": "Sector data temporarily unavailable",
-    "failedCryptoData": "Crypto data temporarily unavailable",
     "failedClusterNews": "Failed to cluster news",
     "noNewsAvailable": "No news available",
     "noActiveTechHubs": "No active tech hubs",

@@ -7,11 +7,6 @@ import type { RelatedAsset } from '@/types';
 import type { TheaterPostureSummary } from '@/services/military-surge';
 import {
   NewsPanel,
-  CryptoPanel,
-  CryptoHeatmapPanel,
-  DefiTokensPanel,
-  AiTokensPanel,
-  OtherTokensPanel,
   MonitorPanel,
   GdeltIntelPanel,
   LiveNewsPanel,
@@ -31,7 +26,6 @@ import {
   TechEventsPanel,
   ServiceStatusPanel,
   InsightsPanel,
-  StablecoinPanel,
   UcdpEventsPanel,
   InvestmentsPanel,
   SanctionsPressurePanel,
@@ -589,11 +583,6 @@ export class PanelLayoutManager implements AppModule {
     this.createNewsPanel('gov', 'panels.gov');
     this.createNewsPanel('intel', 'panels.intel');
 
-    this.createPanel('crypto', () => new CryptoPanel());
-    this.createPanel('crypto-heatmap', () => new CryptoHeatmapPanel());
-    this.createPanel('defi-tokens', () => new DefiTokensPanel());
-    this.createPanel('ai-tokens', () => new AiTokensPanel());
-    this.createPanel('other-tokens', () => new OtherTokensPanel());
     this.createNewsPanel('middleeast', 'panels.middleeast');
     this.createNewsPanel('layoffs', 'panels.layoffs');
     this.createNewsPanel('ai', 'panels.ai');
@@ -828,7 +817,6 @@ export class PanelLayoutManager implements AppModule {
     );
     this.createPanel('yield-curve', () => new YieldCurvePanel());
     this.createPanel('cot-positioning', () => new CotPositioningPanel());
-    this.createPanel('stablecoins', () => new StablecoinPanel());
 
     this.createPanel('insights', () => new InsightsPanel());
 

@@ -35,7 +35,6 @@ const FULL_PANELS: Record<string, PanelConfig> = {
   finance: { name: 'Financial', enabled: true, priority: 1 },
   'pan-deals': { name: 'PAN Deals', enabled: true, priority: 2 },
   tech: { name: 'Technology', enabled: true, priority: 2 },
-  crypto: { name: 'Crypto', enabled: true, priority: 2 },
   ai: { name: 'AI/ML', enabled: true, priority: 2 },
   layoffs: { name: 'Layoffs Tracker', enabled: true, priority: 2 },
   monitors: { name: 'My Monitors', enabled: true, priority: 2 },
@@ -45,7 +44,6 @@ const FULL_PANELS: Record<string, PanelConfig> = {
   'pipeline-status': { name: 'Oil & Gas Pipeline Status', enabled: true, priority: 2 },
   'storage-facility-map': { name: 'Strategic Storage Atlas', enabled: true, priority: 2 },
   'fao-food-price-index': { name: 'FAO Food Price Index', enabled: false, priority: 2 },
-  stablecoins: { name: 'Stablecoins', enabled: true, priority: 2 },
   'ucdp-events': { name: 'UCDP Conflict Events', enabled: true, priority: 2 },
   'disease-outbreaks': { name: 'Disease Outbreaks', enabled: true, priority: 2 },
   displacement: { name: 'UNHCR Displacement', enabled: true, priority: 2 },
@@ -190,7 +188,6 @@ const TECH_PANELS: Record<string, PanelConfig> = {
   policy: { name: 'AI Policy & Regulation', enabled: true, priority: 1 },
   layoffs: { name: 'Layoffs Tracker', enabled: true, priority: 1 },
   finance: { name: 'Financial News', enabled: true, priority: 2 },
-  crypto: { name: 'Crypto', enabled: true, priority: 2 },
   hardware: { name: 'Semiconductors & Hardware', enabled: true, priority: 2 },
   cloud: { name: 'Cloud & Infrastructure', enabled: true, priority: 2 },
   dev: { name: 'Developer Community', enabled: true, priority: 2 },
@@ -202,7 +199,6 @@ const TECH_PANELS: Record<string, PanelConfig> = {
   events: { name: 'Tech Events', enabled: true, priority: 1 },
   'service-status': { name: 'Service Status', enabled: true, priority: 2 },
   'tech-readiness': { name: 'Tech Readiness Index', enabled: true, priority: 1 },
-  stablecoins: { name: 'Stablecoins', enabled: true, priority: 2 },
   'world-clock': { name: 'World Clock', enabled: true, priority: 2 },
   monitors: { name: 'My Monitors', enabled: true, priority: 2 },
   'tech-hubs': { name: 'Hot Tech Hubs', enabled: false, priority: 2 },
@@ -298,12 +294,6 @@ const FINANCE_PANELS: Record<string, PanelConfig> = {
   // (or via CMD+K). Codex P1.
   'pipeline-status': { name: 'Oil & Gas Pipeline Status', enabled: false, priority: 2 },
   'commodities-news': { name: 'Commodities News', enabled: true, priority: 2 },
-  crypto: { name: 'Crypto & Digital Assets', enabled: true, priority: 1 },
-  'crypto-news': { name: 'Crypto News', enabled: true, priority: 2 },
-  'crypto-heatmap': { name: 'Crypto Sectors', enabled: true, priority: 1 },
-  'defi-tokens': { name: 'DeFi Tokens', enabled: true, priority: 2 },
-  'ai-tokens': { name: 'AI Tokens', enabled: true, priority: 2 },
-  'other-tokens': { name: 'Alt Tokens', enabled: true, priority: 2 },
   centralbanks: { name: 'Central Bank Watch', enabled: true, priority: 1 },
   'sanctions-pressure': { name: 'Sanctions Pressure', enabled: true, priority: 1 },
   'economic-news': { name: 'Economic News', enabled: true, priority: 2 },
@@ -316,7 +306,6 @@ const FINANCE_PANELS: Record<string, PanelConfig> = {
   'fin-regulation': { name: 'Financial Regulation', enabled: true, priority: 2 },
   institutional: { name: 'Hedge Funds & PE', enabled: true, priority: 2 },
   analysis: { name: 'Market Analysis', enabled: true, priority: 2 },
-  stablecoins: { name: 'Stablecoins', enabled: true, priority: 2 },
   'gcc-investments': { name: 'GCC Investments', enabled: true, priority: 2 },
   gccNews: { name: 'GCC Business News', enabled: true, priority: 2 },
   'world-clock': { name: 'World Clock', enabled: true, priority: 2 },
@@ -743,7 +732,7 @@ export const PANEL_CATEGORY_MAP: Record<string, { labelKey: string; panelKeys: s
   },
   marketsFinance: {
     labelKey: 'header.panelCatMarketsFinance',
-    panelKeys: [ 'pipeline-status', 'storage-facility-map', 'sanctions-pressure', 'finance', 'stablecoins', 'crypto',],
+    panelKeys: [ 'pipeline-status', 'storage-facility-map', 'sanctions-pressure', 'finance', ],
   },
   topical: {
     labelKey: 'header.panelCatTopical',
@@ -769,7 +758,7 @@ export const PANEL_CATEGORY_MAP: Record<string, { labelKey: string; panelKeys: s
   },
   techMarkets: {
     labelKey: 'header.panelCatMarkets',
-    panelKeys: [ 'finance', 'crypto', 'sanctions-pressure', 'stablecoins', 'layoffs', 'monitors', 'world-clock'],
+    panelKeys: [ 'finance', 'sanctions-pressure', 'layoffs', 'monitors', 'world-clock'],
   },
 
   // Finance variant
@@ -785,17 +774,13 @@ export const PANEL_CATEGORY_MAP: Record<string, { labelKey: string; panelKeys: s
     labelKey: 'header.panelCatCommodities',
     panelKeys: [ 'commodities-news'],
   },
-  cryptoDigital: {
-    labelKey: 'header.panelCatCryptoDigital',
-    panelKeys: ['crypto', 'crypto-heatmap', 'defi-tokens', 'ai-tokens', 'other-tokens', 'crypto-news', 'stablecoins', 'fintech'],
-  },
   centralBanksEcon: {
     labelKey: 'header.panelCatCentralBanks',
     panelKeys: ['centralbanks', 'sanctions-pressure', 'economic-news'],
   },
   dealsInstitutional: {
     labelKey: 'header.panelCatDeals',
-    panelKeys: ['ipo', 'derivatives', 'institutional', 'fin-regulation'],
+    panelKeys: ['ipo', 'derivatives', 'fintech', 'institutional', 'fin-regulation'],
   },
   gulfMena: {
     labelKey: 'header.panelCatGulfMena',

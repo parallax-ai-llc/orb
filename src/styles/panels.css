@@ -3268,4 +3268,3 @@ a.hub-top-story {
 .live-channels-list-title { margin: 0 0 12px; font-size: 15px; }
 .live-channels-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 16px; max-height: 60vh; overflow-y: auto; }
 .live-channels-list label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
-.feed-source--coingecko { font-size: 13px; }

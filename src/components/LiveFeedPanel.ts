@@ -63,9 +63,6 @@ export function sourceLine(text: string, url: string): string {
   return `<div class="feed-source">Source: <a href="${escapeHtml(sanitizeUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a></div>`;
 }
 
-/** Wording and link that CoinGecko's API terms ask for. */
-export const COINGECKO = '<div class="feed-source feed-source--coingecko">Powered by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a></div>';
-
 export function timeAgo(iso: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
   if (!Number.isFinite(minutes)) return '';

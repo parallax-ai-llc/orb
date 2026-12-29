@@ -1,4 +1,3 @@
-import type { Panel } from '@/components/Panel';
 import type { AppContext, AppModule } from '@/app/app-context';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import { enqueuePanelCall } from '@/app/pending-panel-data';
@@ -18,11 +17,6 @@ import { tokenizeForMatch, matchKeyword } from '@/utils/keyword-match';
 import {
   fetchCategoryFeeds,
   getFeedFailures,
-  fetchCrypto,
-  fetchCryptoSectors,
-  fetchDefiTokens,
-  fetchAiTokens,
-  fetchOtherTokens,
   fetchEarthquakes,
   fetchWeatherAlerts,
   fetchAisSignals,
@@ -70,11 +64,6 @@ import { ingestHeadlines } from '@/services/trending-keywords';
 import type { ListFeedDigestResponse } from '@/generated/client/worldmonitor/news/v1/service_client';
 import { ResearchServiceClient } from '@/generated/client/worldmonitor/research/v1/service_client';
 import {
-  CryptoPanel,
-  CryptoHeatmapPanel,
-  DefiTokensPanel,
-  AiTokensPanel,
-  OtherTokensPanel,
   MonitorPanel,
   InsightsPanel,
   CIIPanel,
@@ -299,9 +288,6 @@ export class DataLoaderManager implements AppModule {
     ];
 
     // Happy variant only loads news data -- skip all geopolitical/financial/military data
-    if (shouldLoadAny(['crypto', 'crypto-heatmap', 'defi-tokens', 'ai-tokens', 'other-tokens'])) {
-      tasks.push({ name: 'crypto', task: runGuarded('crypto', () => this.loadCrypto()) });
-    }
 
     // Trade policy + supply-chain data (FULL, FINANCE, COMMODITY, ENERGY variants use supply-chain surface)
     if (SITE_VARIANT === 'full' || SITE_VARIANT === 'finance' || SITE_VARIANT === 'commodity' || SITE_VARIANT === 'energy') {
@@ -916,32 +902,6 @@ export class DataLoaderManager implements AppModule {
     }
 
     // Happy variant removed in Orb fork.
-  }
-
-  async loadCrypto(): Promise<void> {
-    const cryptoPanel = this.ctx.panels['crypto'] as CryptoPanel | undefined;
-    const sectorPanel = this.ctx.panels['crypto-heatmap'] as CryptoHeatmapPanel | undefined;
-    const defiPanel = this.ctx.panels['defi-tokens'] as DefiTokensPanel | undefined;
-    const aiPanel = this.ctx.panels['ai-tokens'] as AiTokensPanel | undefined;
-    const otherPanel = this.ctx.panels['other-tokens'] as OtherTokensPanel | undefined;
-
-    const show = async <T>(panel: Panel | undefined, load: () => Promise<T[]>, render: (items: T[]) => void) => {
-      if (!panel) return;
-      try {
-        const items = await load();
-        if (items.length === 0) throw new Error('no prices');
-        render(items);
-      } catch {
-        panel.showRetrying(t('common.failedCryptoData'));
-      }
-    };
-    await Promise.all([
-      show(cryptoPanel, fetchCrypto, (items) => cryptoPanel?.renderCrypto(items)),
-      show(sectorPanel, fetchCryptoSectors, (items) => sectorPanel?.renderSectors(items)),
-      show(defiPanel, fetchDefiTokens, (items) => defiPanel?.renderTokens(items)),
-      show(aiPanel, fetchAiTokens, (items) => aiPanel?.renderTokens(items)),
-      show(otherPanel, fetchOtherTokens, (items) => otherPanel?.renderTokens(items)),
-    ]);
   }
 
   async loadNatural(): Promise<void> {

@@ -21,11 +21,11 @@ export interface ApiStatus {
 const TECH_FEEDS = new Set([
   'Tech', 'Ai', 'Startups', 'Vcblogs', 'RegionalStartups',
   'Unicorns', 'Accelerators', 'Security', 'Policy', 'Layoffs',
-  'Finance', 'Hardware', 'Cloud', 'Dev', 'Tech Events', 'Crypto',
+  'Finance', 'Hardware', 'Cloud', 'Dev', 'Tech Events',
   'Markets', 'Events', 'Producthunt', 'Funding'
 ]);
 const TECH_APIS = new Set([
-  'RSS Proxy', 'CoinGecko', 'Tech Events API', 'Service Status'
+  'RSS Proxy', 'Tech Events API', 'Service Status'
 ]);
 
 const WORLD_FEEDS = new Set([
@@ -34,7 +34,7 @@ const WORLD_FEEDS = new Set([
   'Weather', 'Shipping', 'Military', 'Protests', 'Flights'
 ]);
 const WORLD_APIS = new Set([
-  'RSS2JSON', 'CoinGecko', 'USGS', 'Digitraffic', 'GDELT', 'FIRMS', 'OFAC', 'FAA', 'NASA EONET', 'adsb.lol'
+  'RSS2JSON', 'USGS', 'Digitraffic', 'GDELT', 'FIRMS', 'OFAC', 'FAA', 'NASA EONET', 'adsb.lol'
 ]);
 
 import { t } from '../services/i18n';

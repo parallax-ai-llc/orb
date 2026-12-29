@@ -7,7 +7,8 @@ import type {
   ThreatLevel as ProtoThreatLevel,
   StoryMeta as ProtoStoryMeta,
 } from '../../../../src/generated/server/worldmonitor/news/v1/service_server';
-import { cachedFetchJson, getCachedJson, setCachedJson } from '../../../_shared/cache';
+import { cachedFetchJson } from '../../../_shared/cache';
+import { edgeCacheGet, edgeCacheSet } from '../../../live/edge-cache';
 import { markNoCacheResponse } from '../../../_shared/response-headers';
 import { sha256Hex } from '../../../_shared/hash';
 import { CHROME_UA } from '../../../_shared/constants';
@@ -22,7 +23,8 @@ const ITEMS_PER_FEED = 5;
 const MAX_ITEMS_PER_CATEGORY = 20;
 const FEED_TIMEOUT_MS = 8_000;
 const OVERALL_DEADLINE_MS = 25_000;
-const BATCH_CONCURRENCY = 20;
+/** Workers keep six outgoing connections open per request; more would wait and time out. */
+const FEED_CONCURRENCY = 6;
 
 // U3 — hard freshness floor (default 96h, env override NEWS_MAX_AGE_HOURS).
 // Items older than this are dropped before scoring. The 24h `recencyScore`
@@ -346,6 +348,8 @@ interface ParseResult {
 // upstream bounded while still recovering quickly when upstream heals.
 const CACHE_TTL_HEALTHY_S = 3600;
 const CACHE_TTL_EMPTY_S = 300;
+/** How long the last good copy of a feed may stand in while it fails. */
+const FEED_STALE_S = 24 * 3600;
 
 async function fetchAndParseRss(
   feed: ServerFeed,
@@ -355,15 +359,16 @@ async function fetchAndParseRss(
   const cacheKey = `rss:feed:v5:${variant}:${feed.url}`;
 
   try {
-    // Empty results are cached too (CACHE_TTL_EMPTY_S), so a feed that is down is not asked on every request.
-    const cached = (await getCachedJson(cacheKey)) as ParseResult | null;
-    if (cached) return cached;
+    const hit = await edgeCacheGet(cacheKey);
+    const lastGood = hit?.value as ParseResult | undefined;
+    if (hit?.fresh && lastGood) return lastGood;
 
     const text = await fetchRssText(feed.url, signal).catch(() => null);
     if (!text) {
-      const empty: ParseResult = { items: [], parsedTotal: 0, droppedUndated: 0 };
-      await setCachedJson(cacheKey, empty, CACHE_TTL_EMPTY_S);
-      return empty;
+      // Out of time overall: say nothing about this feed. Otherwise wait before asking again.
+      const fallback: ParseResult = lastGood ?? { items: [], parsedTotal: 0, droppedUndated: 0 };
+      if (!signal.aborted) await edgeCacheSet(cacheKey, fallback, CACHE_TTL_EMPTY_S, FEED_STALE_S);
+      return fallback;
     }
 
     // parseRssXml returns null on hard parse failure (malformed XML even
@@ -374,7 +379,7 @@ async function fetchAndParseRss(
     // Long cache only for healthy parses; short cache for zero-from-zero so
     // transient upstream issues don't sticky-fail for an hour.
     const ttl = result.parsedTotal > 0 ? CACHE_TTL_HEALTHY_S : CACHE_TTL_EMPTY_S;
-    await setCachedJson(cacheKey, result, ttl);
+    await edgeCacheSet(cacheKey, result, ttl, FEED_STALE_S);
     return result;
   } catch {
     return { items: [], parsedTotal: 0, droppedUndated: 0 };
@@ -741,7 +746,8 @@ export async function listFeedDigest(
     // neg-sentinel (120s) to absorb the request storm during degraded periods.
     const fresh = await cachedFetchJson<ListFeedDigestResponse>(
       digestCacheKey,
-      900,
+      // Many silent feeds means a bad moment, not a quiet day: look again soon.
+      ({ feedStatuses }) => Object.values(feedStatuses).filter((s) => s === 'empty' || s === 'timeout').length > 15 ? 120 : 900,
       async () => {
         const result = await buildDigest(variant, lang);
         const totalItems = Object.values(result.categories).reduce((sum, b) => sum + b.items.length, 0);
@@ -796,39 +802,27 @@ async function buildDigest(variant: string, lang: string): Promise<ListFeedDiges
     // distinguish a genuine timeout (never ran) from a successful empty fetch.
     const completedFeeds = new Set<string>();
 
-    for (let i = 0; i < allEntries.length; i += BATCH_CONCURRENCY) {
-      if (deadlineController.signal.aborted) break;
-
-      const batch = allEntries.slice(i, i + BATCH_CONCURRENCY);
-      const settled = await Promise.allSettled(
-        batch.map(async ({ category, feed }) => {
-          const result = await fetchAndParseRss(feed, variant, deadlineController.signal);
-          completedFeeds.add(feed.name);
-          // Classify per-feed status. 'all-undated' is the silent-zeroing
-          // failure mode (every parsed item dropped for missing/unparseable
-          // dates) — distinguished from a genuinely empty fetch ('empty')
-          // so log aggregation can keyword-match. 'partial-undated' is
-          // informational (some items dropped, some kept).
-          if (result.parsedTotal > 0 && result.items.length === 0 && result.droppedUndated > 0) {
-            feedStatuses[feed.name] = 'all-undated';
-          } else if (result.items.length === 0) {
-            feedStatuses[feed.name] = 'empty';
-          } else if (result.droppedUndated > 0) {
-            feedStatuses[feed.name] = 'partial-undated';
-          }
-          return { category, items: result.items };
-        }),
-      );
-
-      for (const result of settled) {
-        if (result.status === 'fulfilled') {
-          const { category, items } = result.value;
-          const existing = results.get(category) ?? [];
-          existing.push(...items);
-          results.set(category, existing);
+    const queue = [...allEntries];
+    await Promise.all(Array.from({ length: FEED_CONCURRENCY }, async () => {
+      for (let entry = queue.shift(); entry && !deadlineController.signal.aborted; entry = queue.shift()) {
+        const { category, feed } = entry;
+        const result = await fetchAndParseRss(feed, variant, deadlineController.signal);
+        completedFeeds.add(feed.name);
+        // Classify per-feed status. 'all-undated' is the silent-zeroing
+        // failure mode (every parsed item dropped for missing/unparseable
+        // dates) — distinguished from a genuinely empty fetch ('empty')
+        // so log aggregation can keyword-match. 'partial-undated' is
+        // informational (some items dropped, some kept).
+        if (result.parsedTotal > 0 && result.items.length === 0 && result.droppedUndated > 0) {
+          feedStatuses[feed.name] = 'all-undated';
+        } else if (result.items.length === 0) {
+          feedStatuses[feed.name] = 'empty';
+        } else if (result.droppedUndated > 0) {
+          feedStatuses[feed.name] = 'partial-undated';
         }
+        results.set(category, [...(results.get(category) ?? []), ...result.items]);
       }
-    }
+    }));
 
     for (const entry of allEntries) {
       if (!completedFeeds.has(entry.feed.name)) {

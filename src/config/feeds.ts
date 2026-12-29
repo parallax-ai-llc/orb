@@ -695,29 +695,6 @@ const FINANCE_FEEDS: Record<string, Feed[]> = {
     { name: 'Agriculture', url: rss('https://news.google.com/rss/search?q=(wheat+OR+corn+OR+soybeans+OR+coffee+OR+sugar)+price+OR+commodity+when:3d&hl=en-US&gl=US&ceid=US:en') },
     { name: 'Commodity Trading', url: rss('https://news.google.com/rss/search?q=("commodity+trading"+OR+"futures+market"+OR+CME+OR+NYMEX+OR+COMEX)+when:2d&hl=en-US&gl=US&ceid=US:en') },
   ],
-  crypto: [
-    { name: 'CoinDesk', url: rss('https://news.google.com/rss/search?q=site:coindesk.com+when:1d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'Cointelegraph', url: rss('https://cointelegraph.com/rss') },
-    { name: 'The Block', url: rss('https://news.google.com/rss/search?q=site:theblock.co+when:1d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'Crypto News', url: rss('https://news.google.com/rss/search?q=(bitcoin+OR+ethereum+OR+crypto+OR+"digital+assets")+when:1d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'DeFi News', url: rss('https://news.google.com/rss/search?q=(DeFi+OR+"decentralized+finance"+OR+DEX+OR+"yield+farming")+when:3d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'Decrypt', url: rss('https://decrypt.co/feed') },
-    // Blockworks REMOVED (PR #3715 review): blockworks.co/feed is
-    // Cloudflare-blocked from both Vercel edge AND Railway egress, AND Google
-    // News returns 0 items for site:blockworks.co at every probed time window
-    // (publisher likely blocks Googlebot on the same wholesale tier — so the
-    // Google News fallback we tried first is a silent placeholder). The Block
-    // (above) covers the same institutional-crypto territory; no coverage
-    // lost. Also removed from the server feeds (_feeds.ts) for parity.
-    { name: 'The Defiant', url: rss('https://thedefiant.io/feed') },
-    { name: 'Bitcoin Magazine', url: rss('https://bitcoinmagazine.com/feed') },
-    { name: 'CryptoSlate', url: rss('https://cryptoslate.com/feed/') },
-    { name: 'Unchained', url: rss('https://unchainedcrypto.com/feed/') },
-    { name: 'Bloomberg Crypto', url: rss('https://news.google.com/rss/search?q=bloomberg+crypto+when:1d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'Reuters Crypto', url: rss('https://news.google.com/rss/search?q=reuters+crypto+when:1d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'NFT News', url: rss('https://news.google.com/rss/search?q=(NFT+OR+"non-fungible")+when:3d&hl=en-US&gl=US&ceid=US:en') },
-    { name: 'Stablecoin Policy', url: rss('https://news.google.com/rss/search?q=(stablecoin+regulation+OR+"stablecoin+bill")+when:7d&hl=en-US&gl=US&ceid=US:en') },
-  ],
   centralbanks: [
     { name: 'Federal Reserve', url: rss('https://www.federalreserve.gov/feeds/press_all.xml') },
     { name: 'ECB Watch', url: rss('https://news.google.com/rss/search?q=("European+Central+Bank"+OR+ECB+OR+Lagarde)+monetary+policy+when:3d&hl=en-US&gl=US&ceid=US:en') },
@@ -1015,7 +992,6 @@ export const SOURCE_REGION_MAP: Record<string, { labelKey: string; feedKeys: str
   marketsAnalysis: { labelKey: 'header.sourceRegionMarkets', feedKeys: ['markets', 'analysis', 'ipo'] },
   fixedIncomeFx: { labelKey: 'header.sourceRegionFixedIncomeFx', feedKeys: ['forex', 'bonds'] },
   commoditiesRegion: { labelKey: 'header.sourceRegionCommodities', feedKeys: ['commodities'] },
-  cryptoDigital: { labelKey: 'header.sourceRegionCryptoDigital', feedKeys: ['crypto', 'fintech'] },
   centralBanksEcon: { labelKey: 'header.sourceRegionCentralBanks', feedKeys: ['centralbanks', 'economic'] },
   dealsCorpFin: { labelKey: 'header.sourceRegionDeals', feedKeys: ['institutional', 'derivatives'] },
   finRegulation: { labelKey: 'header.sourceRegionFinRegulation', feedKeys: ['fin-regulation'] },
