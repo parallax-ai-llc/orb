@@ -6,6 +6,7 @@
  * and served stale for a while when its source fails.
  */
 import { edgeCacheGet, edgeCacheSet } from './edge-cache';
+import { securityAdvisories } from './advisories';
 import * as conflict from './conflict';
 import * as economy from './economy';
 import * as hazards from './hazards';
@@ -52,7 +53,7 @@ export const LIVE_SOURCES: Record<string, LiveSource> = {
   'theater-posture:sebuf:v1': theaters,
   'maritime:snapshot:v1': { ttl: 5 * MINUTE, load: conflict.vesselSnapshot },
   'sanctions:pressure:v1': { ttl: 6 * HOUR, load: sanctionsPressure },
-  'intelligence:advisories:v1': { ttl: 3 * HOUR, load: conflict.securityAdvisories },
+  'intelligence:advisories:v1': { ttl: 3 * HOUR, load: securityAdvisories },
   'aviation:delays:faa:v1': { ttl: 5 * MINUTE, load: conflict.faaDelays },
   'intelligence:satellites:tle:v1': { ttl: 6 * HOUR, load: conflict.satellites },
 

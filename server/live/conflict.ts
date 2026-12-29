@@ -1,4 +1,4 @@
-/** Armed conflict, unrest, military aircraft, shipping, travel advisories, airports and satellites. */
+/** Armed conflict, unrest, military aircraft, shipping, airports and satellites. */
 import type { UcdpViolenceEvent, UcdpViolenceType } from '../../src/generated/server/worldmonitor/conflict/v1/service_server';
 import type { UnrestEvent, UnrestEventType } from '../../src/generated/server/worldmonitor/unrest/v1/service_server';
 import type {
@@ -8,7 +8,6 @@ import type { GetVesselSnapshotResponse } from '../../src/generated/server/world
 import type { AirportDelayAlert } from '../../src/generated/server/worldmonitor/aviation/v1/service_server';
 import type { Satellite } from '../../src/generated/server/worldmonitor/intelligence/v1/service_server';
 import { MONITORED_AIRPORTS } from '../../src/config/airports';
-import { countryCode } from './countries';
 import { csvRecords, fetchJson, fetchOk, fetchText, round, xmlBlocks, xmlText } from './http';
 import { POSTURE_THEATERS } from './theaters';
 
@@ -298,26 +297,6 @@ export async function vesselSnapshot(): Promise<GetVesselSnapshotResponse> {
       tankerReports: [],
     },
   };
-}
-
-// ---- US State Department travel advisories ----
-
-const ADVISORY_LEVELS: Record<string, string> = { 1: 'normal', 2: 'caution', 3: 'reconsider', 4: 'do-not-travel' };
-
-export async function securityAdvisories(): Promise<{ advisories: unknown[]; byCountry: Record<string, string> }> {
-  const feed = await fetchJson<Array<{ Title: string; Link: string; Updated: string }>>('https://cadataapi.state.gov/api/TravelAdvisories');
-  const byCountry: Record<string, string> = {};
-  const advisories = feed.flatMap((item) => {
-    const match = item.Title.match(/^(.*?)\s*[-–]\s*Level\s+([1-4])/i);
-    if (!match) return [];
-    const level = ADVISORY_LEVELS[match[2]!]!;
-    const country = countryCode(match[1]!);
-    if (country) byCountry[country] = level;
-    return [{ title: item.Title.trim(), link: item.Link, pubDate: new Date(item.Updated).toISOString(), source: 'US State Dept', sourceCountry: 'US', level, country }];
-  });
-  if (advisories.length === 0) throw new Error('State Department returned no advisories');
-  advisories.sort((a, b) => b.pubDate.localeCompare(a.pubDate));
-  return { advisories, byCountry };
 }
 
 // ---- FAA National Airspace System status ----

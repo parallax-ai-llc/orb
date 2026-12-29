@@ -1,6 +1,6 @@
-# Copies the OFAC sanctions summary to the data branch once a day.
-# The site reads it from there because OFAC does not answer Cloudflare.
-name: Sanctions data
+# Copies OFAC sanctions and State Department advisories to the data branch once a day.
+# The site reads them from there because both hosts refuse Cloudflare.
+name: Daily data
 
 on:
   schedule:
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 
-concurrency: sanctions-data
+concurrency: daily-data
 
 jobs:
   update:
@@ -21,8 +21,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes tsx@4.21.0 scripts/update-sanctions.ts "$RUNNER_TEMP/sanctions.json"
+      - run: mkdir "$RUNNER_TEMP/out" && npx --yes tsx@4.21.0 scripts/update-daily-data.ts "$RUNNER_TEMP/out"
       - name: Commit to the data branch
+        if: ${{ !cancelled() }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -32,7 +33,8 @@ jobs:
             git checkout --orphan data
             git rm -rfq .
           fi
-          cp "$RUNNER_TEMP/sanctions.json" sanctions.json
-          git add sanctions.json
-          git commit -m "Update sanctions data"
+          cp "$RUNNER_TEMP"/out/*.json .
+          git add -- *.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Update daily data"
           git push origin data

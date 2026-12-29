@@ -122,7 +122,7 @@ serves the last good copy for up to a day when the source fails.
 | Radiation | EPA RadNet | US public domain |
 | Disease outbreaks | WHO Disease Outbreak News | Title and link only |
 | Displacement | UNHCR | CC BY 4.0 |
-| Sanctions, travel advisories, airport delays | OFAC (daily copy on the `data` branch), State Department, FAA | US public domain |
+| Sanctions, travel advisories, airport delays | OFAC and State Department (daily copies on the `data` branch), FAA | US public domain |
 | Exploited vulnerabilities | CISA KEV | CC0 |
 | Space weather | NOAA SWPC | US public domain |
 | Yields, debt, positioning, gas storage | US Treasury, CFTC, EIA | US public domain |
