@@ -9,17 +9,9 @@ const buildVariant = (() => {
 export const SITE_VARIANT: string = (() => {
   if (typeof window === 'undefined') return buildVariant;
 
-  const isTauri = '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
-  if (isTauri) {
-    const stored = localStorage.getItem('orb-variant');
-    if (stored === 'tech' || stored === 'full' || stored === 'finance' || stored === 'happy' || stored === 'commodity' || stored === 'energy') return stored;
-    return buildVariant;
-  }
-
   const h = location.hostname;
   if (h.startsWith('tech.')) return 'tech';
   if (h.startsWith('finance.')) return 'finance';
-  if (h.startsWith('happy.')) return 'happy';
   if (h.startsWith('commodity.')) return 'commodity';
   if (h.startsWith('energy.')) return 'energy';
 
@@ -28,7 +20,7 @@ export const SITE_VARIANT: string = (() => {
   // navigateToVariant()), so honour it on every non-subdomain host —
   // production (orb.parallax.kr) included, not just localhost.
   const stored = localStorage.getItem('orb-variant');
-  if (stored === 'tech' || stored === 'full' || stored === 'finance' || stored === 'happy' || stored === 'commodity' || stored === 'energy') return stored;
+  if (stored === 'tech' || stored === 'full' || stored === 'finance' || stored === 'commodity' || stored === 'energy') return stored;
 
   if (h === 'localhost' || h === '127.0.0.1') return buildVariant;
 

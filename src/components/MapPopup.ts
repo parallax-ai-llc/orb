@@ -1,10 +1,10 @@
+import { STRATEGIC_WATERWAYS } from '@/config/geo';
 import type { ConflictZone, Hotspot, NewsItem, MilitaryBase, StrategicWaterway, APTGroup, NuclearFacility, EconomicCenter, GammaIrradiator, Pipeline, UnderseaCable, CableAdvisory, RepairShip, InternetOutage, AIDataCenter, AisDisruptionEvent, SocialUnrestEvent, MilitaryFlight, MilitaryVessel, MilitaryFlightCluster, MilitaryVesselCluster, NaturalEvent, Port, Spaceport, CriticalMineralProject, CyberThreat } from '@/types';
 import type { TradeRouteSegment } from '@/config/trade-routes';
 import type { AirportDelayAlert, PositionSample } from '@/services/aviation';
 import type { Earthquake } from '@/services/earthquakes';
 import type { WeatherAlert } from '@/services/weather';
 import type { RadiationObservation } from '@/services/radiation';
-import { UNDERSEA_CABLES } from '@/config';
 import type { StartupHub, Accelerator, TechHQ, CloudRegion } from '@/config/tech-geo';
 import type { TechHubActivity } from '@/services/tech-activity';
 import type { GeoHubActivity } from '@/services/geo-activity';
@@ -12,20 +12,13 @@ import { escapeHtml, sanitizeUrl } from '@/utils/sanitize';
 import { isMobileDevice, getCSSColor } from '@/utils';
 import { TransitChart } from '@/utils/transit-chart';
 import { HS2RingChart } from '@/utils/hs2-ring-chart';
-import type { GetChokepointStatusResponse, TransitDayCount } from '@/services/supply-chain';
-import { fetchChokepointHistory } from '@/services/supply-chain';
 import { t } from '@/services/i18n';
-import { fetchHotspotContext, formatArticleDate, extractDomain, type GdeltArticle } from '@/services/gdelt-intel';
-import { getWingbitsLiveFlight } from '@/services/wingbits';
-import { isFeatureAvailable } from '@/services/runtime-config';
+import { fetchHotspotContext } from '@/services/gdelt-intel';
+import type { PanArticle } from '@/services/pan';
 import { getNaturalEventIcon } from '@/services/eonet';
 import { getHotspotEscalation, getEscalationChange24h } from '@/services/hotspot-escalation';
-import { getCableHealthRecord } from '@/services/cable-health';
 import { nameToCountryCode } from '@/services/country-geometry';
 import { sparkline } from '@/utils/sparkline';
-import { getAuthState } from '@/services/auth-state';
-import { hasPremiumAccess } from '@/services/panel-gating';
-import { trackGateHit } from '@/services/analytics';
 import { renderPopupSourceLinks } from './map-popup-source-links';
 
 // ── Static HS2 sector breakdown per chokepoint ────────────────────────────────
@@ -43,48 +36,11 @@ const CHOKEPOINT_HS2_SECTORS: Record<string, Array<{ label: string; share: numbe
   bosphorus:       [{ label: 'Energy', share: 58, color: '#f97316' }, { label: 'Bulk', share: 18, color: '#eab308' }, { label: 'Containers', share: 14, color: '#3b82f6' }, { label: 'Other', share: 10, color: '#64748b' }],
 };
 
-function renderSectorRing(sectors: Array<{ label: string; share: number; color: string }>): string {
-  const R = 28;
-  const cx = 36;
-  const cy = 36;
-  const circumference = 2 * Math.PI * R;
-  let cumulativeOffset = 0;
-  const segments = sectors.map(s => {
-    const dash = (s.share / 100) * circumference;
-    const segment = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${s.color}" stroke-width="10" stroke-dasharray="${dash.toFixed(2)} ${(circumference - dash).toFixed(2)}" stroke-dashoffset="${(-cumulativeOffset).toFixed(2)}" />`;
-    cumulativeOffset += dash;
-    return segment;
-  });
-  const legend = sectors.map(s => `<span class="sector-legend-item"><span class="sector-dot" style="background:${s.color}"></span>${escapeHtml(s.label)}&nbsp;${s.share}%</span>`).join(' \u00B7 ');
-  return `
-    <div class="sector-ring-wrap">
-      <svg width="72" height="72" viewBox="0 0 72 72" style="transform:rotate(-90deg)">${segments.join('')}</svg>
-      <div class="sector-legend">${legend}</div>
-    </div>`;
-}
 
-function formatPositionSource(source: string): string {
-  if (source === 'POSITION_SOURCE_WINGBITS') {
-    return '<a href="https://wingbits.com?utm_source=worldmonitor&utm_medium=referral&utm_campaign=worldmonitor" target="_blank" rel="noopener" style="color:inherit">wingbits.com</a>';
-  }
-  if (source === 'POSITION_SOURCE_OPENSKY') {
-    return '<a href="https://opensky-network.org" target="_blank" rel="noopener" style="color:inherit">opensky-network.org</a>';
-  }
-  return escapeHtml(source);
-}
 
-function fmtUtcTime(utc: string | undefined): string {
-  if (!utc) return '\u2014';
-  const d = new Date(utc.includes('T') ? utc : utc.replace(' ', 'T') + 'Z');
-  return isNaN(d.getTime()) ? '\u2014' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
 
-function fmtDelayMin(min: number | undefined): string {
-  if (min === undefined || min === 0) return '';
-  return `<span style="color:${min > 0 ? '#f97316' : '#22c55e'};font-size:10px;margin-left:3px">${min > 0 ? '+' : ''}${min}m</span>`;
-}
 
-export type PopupType = 'conflict' | 'hotspot' | 'earthquake' | 'weather' | 'base' | 'waterway' | 'apt' | 'cyberThreat' | 'nuclear' | 'economic' | 'irradiator' | 'pipeline' | 'cable' | 'cable-advisory' | 'repair-ship' | 'outage' | 'datacenter' | 'datacenterCluster' | 'ais' | 'protest' | 'protestCluster' | 'flight' | 'aircraft' | 'militaryFlight' | 'militaryVessel' | 'militaryFlightCluster' | 'militaryVesselCluster' | 'natEvent' | 'port' | 'spaceport' | 'mineral' | 'startupHub' | 'cloudRegion' | 'techHQ' | 'accelerator' | 'techEvent' | 'techHQCluster' | 'techEventCluster' | 'techActivity' | 'geoActivity' | 'stockExchange' | 'financialCenter' | 'centralBank' | 'commodityHub' | 'iranEvent' | 'gpsJamming' | 'radiation';
+export type PopupType = 'conflict' | 'hotspot' | 'earthquake' | 'weather' | 'base' | 'waterway' | 'apt' | 'nuclear' | 'economic' | 'irradiator' | 'pipeline' | 'cable' | 'datacenter' | 'datacenterCluster' | 'ais' | 'protest' | 'protestCluster' | 'flight' | 'militaryFlight' | 'militaryVessel' | 'militaryFlightCluster' | 'militaryVesselCluster' | 'natEvent' | 'port' | 'spaceport' | 'mineral' | 'startupHub' | 'cloudRegion' | 'techHQ' | 'accelerator' | 'techEvent' | 'techHQCluster' | 'techEventCluster' | 'techActivity' | 'geoActivity' | 'stockExchange' | 'financialCenter' | 'centralBank' | 'commodityHub' | 'radiation';
 
 interface TechEventPopupData {
   id: string;
@@ -223,14 +179,7 @@ export class MapPopup {
   private container: HTMLElement;
   private popup: HTMLElement | null = null;
   private onClose?: () => void;
-  private cableAdvisories: CableAdvisory[] = [];
-  private repairShips: RepairShip[] = [];
-  private chokepointData: GetChokepointStatusResponse | null = null;
   private transitChart: TransitChart | null = null;
-  // Session-scoped cache: history is now lazy-loaded via GetChokepointHistory
-  // when a waterway popup opens (main status RPC omits it to keep payloads small).
-  private static historyCache = new Map<string, TransitDayCount[]>();
-  private static historyInflight = new Set<string>();
   private isMobileSheet = false;
   private sheetTouchStartY: number | null = null;
   private sheetCurrentOffset = 0;
@@ -239,10 +188,6 @@ export class MapPopup {
 
   constructor(container: HTMLElement) {
     this.container = container;
-  }
-
-  public setChokepointData(data: GetChokepointStatusResponse | null): void {
-    this.chokepointData = data;
   }
 
   public show(data: PopupData): void {
@@ -271,70 +216,11 @@ export class MapPopup {
     // Append to body to avoid container overflow clipping
     document.body.appendChild(this.popup);
 
-    // Mount transit chart for waterway popups after DOM insertion
     if (data.type === 'waterway') {
-      const waterway = data.data as StrategicWaterway;
-      const cp = this.chokepointData?.chokepoints?.find(
-        c => c.id === waterway.chokepointId,
-      );
-      const chartEl = this.popup.querySelector<HTMLElement>('[data-transit-chart]');
-      const cpId = cp?.id ?? '';
-      const isPro = hasPremiumAccess(getAuthState());
-
-      if (chartEl && cpId && isPro) {
-        const cached = MapPopup.historyCache.get(cpId);
-        if (cached && cached.length) {
-          this.transitChart = new TransitChart();
-          this.transitChart.mount(chartEl, cached);
-        } else if (!MapPopup.historyInflight.has(cpId)) {
-          // We cache ONLY non-empty successful responses. An empty-array result
-          // or error is not cached, so re-opening the popup retries. Caching []
-          // would poison the chokepoint for the session — empty-array is
-          // truthy in JS, so `cached && cached.length` is false AND
-          // `!cached` is also false → neither branch fires, popup stuck on
-          // "Loading…". The /get-chokepoint-history gateway tier is "slow"
-          // (5-min CF edge cache) so retries stay cheap.
-          MapPopup.historyInflight.add(cpId);
-          void fetchChokepointHistory(cpId).then(resp => {
-            MapPopup.historyInflight.delete(cpId);
-            // Re-query keyed by cpId — if the user opened a different popup
-            // since this fetch started, the live [data-transit-chart] element
-            // belongs to the NEW chokepoint. Matching by id prevents mounting
-            // A's history into B's chart container.
-            const liveEl = this.popup?.querySelector<HTMLElement>(`[data-transit-chart-id="${cpId}"]`);
-            if (!liveEl) return;
-            if (resp.history.length) {
-              MapPopup.historyCache.set(cpId, resp.history);
-              liveEl.textContent = '';
-              this.transitChart = new TransitChart();
-              this.transitChart.mount(liveEl, resp.history);
-            } else {
-              liveEl.textContent = t('components.supplyChain.historyUnavailable') || 'History unavailable';
-            }
-          }).catch(() => {
-            MapPopup.historyInflight.delete(cpId);
-            const liveEl = this.popup?.querySelector<HTMLElement>(`[data-transit-chart-id="${cpId}"]`);
-            if (liveEl) liveEl.textContent = t('components.supplyChain.historyUnavailable') || 'History unavailable';
-          });
-        }
-      }
-      // Track PRO gate impression for transit chart — we always render the gate
-      // for non-PRO users on chokepoints (history is a PRO feature); this
-      // doesn't depend on whether history has resolved.
-      if (cpId && !isPro) {
-        trackGateHit('chokepoint-transit-chart');
-      }
-
-      // Mount HS2 sector ring chart for PRO users
-      const sectors = CHOKEPOINT_HS2_SECTORS[waterway.chokepointId];
-      if (sectors?.length) {
-        const ringEl = this.popup.querySelector<HTMLElement>(`[data-hs2-ring="${waterway.chokepointId}"]`);
-        if (ringEl) {
-          new HS2RingChart().mount(ringEl, sectors);
-        } else if (!hasPremiumAccess(getAuthState())) {
-          trackGateHit('chokepoint-sector-ring');
-        }
-      }
+      const id = (data.data as StrategicWaterway).chokepointId;
+      const ring = this.popup.querySelector<HTMLElement>(`[data-hs2-ring="${id}"]`);
+      const sectors = CHOKEPOINT_HS2_SECTORS[id];
+      if (ring && sectors?.length) new HS2RingChart().mount(ring, sectors);
     }
 
     // Close button handler via event delegation on the popup element.
@@ -389,31 +275,9 @@ export class MapPopup {
     y: number,
   ): void {
     this.hide();
-
-    // Pick the waypoint with the highest disruption score — this is the driver of the arc
-    // color computed in refreshTradeRouteStatus() and must match what the user sees on the arc.
-    const allCps = this.chokepointData?.chokepoints ?? [];
-    const primaryCpId =
-      chokepointIds
-        .map(id => ({ id, score: allCps.find(c => c.id === id)?.disruptionScore ?? 0 }))
-        .sort((a, b) => b.score - a.score)[0]?.id ?? chokepointIds[0] ?? '';
-    const cp = allCps.find(c => c.id === primaryCpId);
-    const sectors = primaryCpId ? (CHOKEPOINT_HS2_SECTORS[primaryCpId] ?? []) : [];
-
-    const tierLabel: Record<string, string> = {
-      WAR_RISK_TIER_WAR_ZONE: 'War Zone', WAR_RISK_TIER_CRITICAL: 'Critical',
-      WAR_RISK_TIER_HIGH: 'High', WAR_RISK_TIER_ELEVATED: 'Elevated',
-      WAR_RISK_TIER_NORMAL: 'Normal',
-    };
-    const tierColor: Record<string, string> = {
-      WAR_RISK_TIER_WAR_ZONE: '#ef4444', WAR_RISK_TIER_CRITICAL: '#ef4444',
-      WAR_RISK_TIER_HIGH: '#f59e0b', WAR_RISK_TIER_ELEVATED: '#f59e0b',
-      WAR_RISK_TIER_NORMAL: 'var(--text-dim,#888)',
-    };
-
-    const tier = cp?.warRiskTier ?? 'WAR_RISK_TIER_NORMAL';
-    const disruptionScore = cp?.disruptionScore ?? 0;
-    const scoreColor = disruptionScore > 70 ? '#ef4444' : disruptionScore > 30 ? '#f59e0b' : 'var(--text-dim,#888)';
+    const primaryCpId = chokepointIds[0] ?? '';
+    const waterwayName = STRATEGIC_WATERWAYS.find(w => w.chokepointId === primaryCpId || w.id === primaryCpId)?.name;
+    const sectors = CHOKEPOINT_HS2_SECTORS[primaryCpId] ?? [];
 
     const topSectors = sectors.slice(0, 2);
     const sectorHtml = topSectors.length
@@ -430,15 +294,7 @@ export class MapPopup {
         <button class="popup-close" aria-label="Close">×</button>
       </div>
       <div class="popup-body" style="padding:8px 12px;min-width:200px">
-        ${cp ? `<div style="font-size:11px;font-weight:600;margin-bottom:6px">${escapeHtml(cp.name)}</div>` : ''}
-        <div style="display:flex;gap:10px;margin-bottom:6px">
-          <span style="font-size:10px;opacity:.6">Disruption</span>
-          <span style="font-size:10px;font-weight:600;color:${scoreColor}">${disruptionScore}/100</span>
-        </div>
-        <div style="display:flex;gap:10px;margin-bottom:6px">
-          <span style="font-size:10px;opacity:.6">War Risk</span>
-          <span style="font-size:10px;font-weight:600;color:${tierColor[tier] ?? 'inherit'}">${tierLabel[tier] ?? 'Normal'}</span>
-        </div>
+        ${waterwayName ? `<div style="font-size:11px;font-weight:600;margin-bottom:6px">${escapeHtml(waterwayName)}</div>` : ''}
         <div style="margin-top:4px">${sectorHtml}</div>
       </div>`;
 
@@ -518,19 +374,6 @@ export class MapPopup {
     this.popup.style.top = `${top}px`;
   }
 
-  // Called after async content (e.g. Wingbits live data) makes the popup taller.
-  // Nudges the popup upward so it never extends below the viewport.
-  private clampPopupToViewport(): void {
-    if (!this.popup || this.isMobileSheet) return;
-    const rect = this.popup.getBoundingClientRect();
-    const bottomBuffer = 20;
-    const topBuffer = 60;
-    const overflow = rect.bottom - (window.innerHeight - bottomBuffer);
-    if (overflow > 0) {
-      const currentTop = Number.parseFloat(this.popup.style.top) || 0;
-      this.popup.style.top = `${Math.max(topBuffer, currentTop - overflow)}px`;
-    }
-  }
 
   private handleOutsideClick = (e: Event) => {
     if (this.popup && !this.popup.contains(e.target as Node)) {
@@ -620,11 +463,6 @@ export class MapPopup {
     this.onClose = callback;
   }
 
-  public setCableActivity(advisories: CableAdvisory[], repairShips: RepairShip[]): void {
-    this.cableAdvisories = advisories;
-    this.repairShips = repairShips;
-  }
-
   private renderContent(data: PopupData): string {
     switch (data.type) {
 
@@ -642,8 +480,6 @@ export class MapPopup {
         return this.renderWaterwayPopup(data.data as StrategicWaterway);
       case 'apt':
         return this.renderAPTPopup(data.data as APTGroup);
-      case 'cyberThreat':
-        return this.renderCyberThreatPopup(data.data as CyberThreat);
       case 'nuclear':
         return this.renderNuclearPopup(data.data as NuclearFacility);
       case 'economic':
@@ -654,12 +490,6 @@ export class MapPopup {
         return this.renderPipelinePopup(data.data as Pipeline);
       case 'cable':
         return this.renderCablePopup(data.data as UnderseaCable);
-      case 'cable-advisory':
-        return this.renderCableAdvisoryPopup(data.data as CableAdvisory);
-      case 'repair-ship':
-        return this.renderRepairShipPopup(data.data as RepairShip);
-      case 'outage':
-        return this.renderOutagePopup(data.data as InternetOutage);
       case 'datacenter':
         return this.renderDatacenterPopup(data.data as AIDataCenter);
       case 'datacenterCluster':
@@ -672,8 +502,6 @@ export class MapPopup {
         return this.renderProtestClusterPopup(data.data as ProtestClusterData);
       case 'flight':
         return this.renderFlightPopup(data.data as AirportDelayAlert);
-      case 'aircraft':
-        return this.renderAircraftPopup(data.data as PositionSample);
       case 'militaryFlight':
         return this.renderMilitaryFlightPopup(data.data as MilitaryFlight);
       case 'militaryVessel':
@@ -712,10 +540,6 @@ export class MapPopup {
         return this.renderCentralBankPopup(data.data as CentralBankPopupData);
       case 'commodityHub':
         return this.renderCommodityHubPopup(data.data as CommodityHubPopupData);
-      case 'iranEvent':
-        return this.renderIranEventPopup(data.data as IranEventPopupData);
-      case 'gpsJamming':
-        return this.renderGpsJammingPopup(data.data as GpsJammingPopupData);
       case 'radiation':
         return this.renderRadiationPopup(data.data as RadiationObservation);
       default:
@@ -1070,7 +894,7 @@ export class MapPopup {
       container.innerHTML = `
         <div class="hotspot-gdelt-header">${t('popups.liveIntel')}</div>
         <div class="hotspot-gdelt-articles">
-          ${articles.slice(0, 5).map(article => this.renderGdeltArticle(article)).join('')}
+          ${articles.slice(0, 5).map(article => this.renderHotspotArticle(article)).join('')}
         </div>
       `;
     } catch (error) {
@@ -1083,121 +907,13 @@ export class MapPopup {
     }
   }
 
-  public async loadWingbitsLiveFlight(hexCode: string): Promise<void> {
-    if (!this.popup) return;
-
-    const section = this.popup.querySelector('.wingbits-live-section');
-    if (!section) return;
-
-    try {
-      const live = await getWingbitsLiveFlight(hexCode);
-
-      if (!this.popup || !section.isConnected) return;
-
-      if (!live) {
-        section.innerHTML = '';
-        return;
-      }
-
-      const parts: string[] = [];
-      let photoHtml = '';
-
-      // Photo — built separately so it renders at the bottom after route/times/stats
-      if (live.photoUrl) {
-        const photoSrc = sanitizeUrl(live.photoUrl);
-        if (photoSrc) {
-          const photoLink = live.photoLink ? sanitizeUrl(live.photoLink) : '#';
-          const credit = live.photoCredit ? `<span class="flight-photo-credit">\u00a9 ${escapeHtml(live.photoCredit)}</span>` : '';
-          photoHtml = `<div class="flight-photo"><a href="${photoLink}" target="_blank" rel="noopener"><img src="${photoSrc}" alt="${escapeHtml(live.callsign)}" style="width:100%;border-radius:4px;display:block"></a>${credit}</div>`;
-        }
-      }
-
-      // IATA callsign + airline name header
-      if (live.callsignIata) {
-        const name = live.airlineName ? ` <span style="font-size:12px;opacity:0.6;font-weight:400">${escapeHtml(live.airlineName)}</span>` : '';
-        parts.push(`<div style="font-weight:700;font-size:15px;margin:4px 0">${escapeHtml(live.callsignIata)}${name}</div>`);
-      }
-
-      // Route (FROM → TO)
-      if (live.depIata && live.arrIata) {
-        const terminal = live.arrTerminal ? `<span style="font-size:10px;opacity:0.5;margin-left:4px">T${escapeHtml(live.arrTerminal)}</span>` : '';
-        const duration = live.flightDurationMin ? `<span style="font-size:11px;opacity:0.6">${Math.floor(live.flightDurationMin / 60)}h${live.flightDurationMin % 60 > 0 ? ` ${live.flightDurationMin % 60}m` : ''}</span>` : '';
-        parts.push(`
-          <div class="flight-route" style="display:flex;align-items:center;gap:6px;margin:8px 0 4px;font-weight:700;font-size:18px">
-            <span>${escapeHtml(live.depIata)}</span>
-            <span style="font-size:12px;opacity:0.4;font-weight:400">&#9992;</span>
-            <span>${escapeHtml(live.arrIata)}${terminal}</span>
-            <span style="flex:1;text-align:right">${duration}</span>
-          </div>`);
-
-        const depSched = fmtUtcTime(live.depTimeUtc);
-        const arrSched = fmtUtcTime(live.arrTimeUtc);
-        const depEst = fmtUtcTime(live.depEstimatedUtc);
-        const arrEst = fmtUtcTime(live.arrEstimatedUtc);
-        const hasDelay = live.depDelayedMin !== 0 || live.arrDelayedMin !== 0;
-
-        parts.push(`
-          <div class="flight-times" style="font-size:11px;display:grid;grid-template-columns:1fr auto 1fr;gap:2px 8px;margin-bottom:6px;opacity:0.85">
-            <span style="opacity:0.5;font-size:10px;text-transform:uppercase">DEP</span>
-            <span></span>
-            <span style="opacity:0.5;font-size:10px;text-transform:uppercase;text-align:right">ARR</span>
-            <span style="opacity:0.5;font-size:10px">${t('popups.flight.scheduled') || 'Sched'}</span><span></span><span style="opacity:0.5;font-size:10px;text-align:right">${t('popups.flight.scheduled') || 'Sched'}</span>
-            <span>${depSched}</span><span style="opacity:0.3;text-align:center">\u2194</span><span style="text-align:right">${arrSched}</span>
-            ${hasDelay ? `
-            <span style="opacity:0.5;font-size:10px">${t('popups.flight.estimated') || 'Est'}</span><span></span><span style="opacity:0.5;font-size:10px;text-align:right">${t('popups.flight.estimated') || 'Est'}</span>
-            <span>${depEst}${fmtDelayMin(live.depDelayedMin)}</span><span style="opacity:0.3;text-align:center">\u2194</span><span style="text-align:right">${arrEst}${fmtDelayMin(live.arrDelayedMin)}</span>` : ''}
-          </div>`);
-
-        // Book this route CTA
-        const today = new Date();
-        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-        const bookUrl = sanitizeUrl(`https://www.google.com/travel/flights/search?q=Flights+from+${encodeURIComponent(live.depIata)}+to+${encodeURIComponent(live.arrIata)}+on+${encodeURIComponent(todayStr)}`);
-        parts.push(`<a href="${bookUrl}" target="_blank" rel="noopener" style="display:block;margin-top:8px;padding:7px 12px;background:rgba(68,255,136,.06);border:1px solid rgba(68,255,136,.18);border-radius:6px;color:var(--green,#44ff88);text-decoration:none;font-size:12px;text-align:center">Book this route &rarr;</a>`);
-      }
-
-      // Enrichment stats row
-      const rows: string[] = [];
-      if (live.registration) rows.push(`<div class="popup-stat"><span class="stat-label">Reg</span><span class="stat-value">${escapeHtml(live.registration)}</span></div>`);
-      if (live.model) rows.push(`<div class="popup-stat"><span class="stat-label">Model</span><span class="stat-value">${escapeHtml(live.model)}</span></div>`);
-      if (live.operator) rows.push(`<div class="popup-stat"><span class="stat-label">Operator</span><span class="stat-value">${escapeHtml(live.operator)}</span></div>`);
-      if (live.verticalRate !== 0) rows.push(`<div class="popup-stat"><span class="stat-label">Climb</span><span class="stat-value">${live.verticalRate > 0 ? '+' : ''}${Math.round(live.verticalRate)} fpm</span></div>`);
-
-      if (parts.length === 0 && rows.length === 0 && !photoHtml) {
-        section.innerHTML = '';
-        return;
-      }
-
-      const statsHtml = rows.length > 0 ? `<div class="popup-stats">${rows.join('')}</div>` : '';
-      section.innerHTML = `
-        <div class="popup-section-label" style="font-size:10px;opacity:0.5;text-transform:uppercase;letter-spacing:.05em;margin-top:8px">Live Data</div>
-        ${parts.join('')}
-        ${statsHtml}
-        ${photoHtml}
-      `;
-      // Clamp for text content immediately, then re-clamp once the photo is sized.
-      this.clampPopupToViewport();
-      if (photoHtml) {
-        const img = section.querySelector<HTMLImageElement>('img');
-        if (img && !img.complete) {
-          img.addEventListener('load', () => { this.clampPopupToViewport(); }, { once: true });
-          img.addEventListener('error', () => { this.clampPopupToViewport(); }, { once: true });
-        }
-      }
-    } catch {
-      if (section.isConnected) {
-        section.innerHTML = '';
-      }
-    }
-  }
-
-  private renderGdeltArticle(article: GdeltArticle): string {
-    const domain = article.source || extractDomain(article.url);
-    const timeAgo = formatArticleDate(article.date);
+  private renderHotspotArticle(article: PanArticle): string {
+    const timeAgo = this.getTimeAgo(new Date(article.publishedAt));
 
     return `
       <a href="${sanitizeUrl(article.url)}" target="_blank" rel="noopener" class="hotspot-gdelt-article">
         <div class="article-meta">
-          <span>${escapeHtml(domain)}</span>
+          <span>PAN</span>
           <span>${escapeHtml(timeAgo)}</span>
         </div>
         <div class="article-title">${escapeHtml(article.title)}</div>
@@ -1334,58 +1050,10 @@ export class MapPopup {
   }
 
   private renderWaterwayPopup(waterway: StrategicWaterway): string {
-    const cp = this.chokepointData?.chokepoints?.find(
-      c => c.id === waterway.chokepointId,
-    );
-    // Chart is lazy-loaded via GetChokepointHistory on popup mount. Render the
-    // section only when the chokepoint is known AND upstream flagged data
-    // available — a zero-state fill (partial portwatch) means the per-id
-    // history key is also empty, so there's nothing to fetch.
-    const hasChart = !!cp && cp.transitSummary?.dataAvailable !== false;
-    const isPro = hasPremiumAccess(getAuthState());
     const sectors = CHOKEPOINT_HS2_SECTORS[waterway.chokepointId];
-
-    // Sector mix: only show the compact SVG ring for free users (PRO users get the full HS2RingChart below)
-    const sectorSection = (sectors && !isPro)
-      ? `<div class="popup-section-title" style="margin-top:10px;font-size:10px;text-transform:uppercase;opacity:.6;letter-spacing:.06em">Trade Sector Mix</div>
-         ${renderSectorRing(sectors)}`
-      : '';
-
-    // Transit chart is PRO-gated (real-time PortWatch data)
-    let chartSection = '';
-    if (hasChart) {
-      if (isPro) {
-        chartSection = `<div data-transit-chart="${escapeHtml(waterway.name)}" data-transit-chart-id="${escapeHtml(cp?.id ?? '')}" style="margin-top:10px;min-height:200px;display:flex;align-items:center;justify-content:center;color:var(--text-dim,#888);font-size:12px">${t('components.supplyChain.loadingHistory') || 'Loading transit history\u2026'}</div>`;
-      } else {
-        chartSection = `
-          <div class="sector-pro-gate" data-gate="chokepoint-transit-chart" style="position:relative;overflow:hidden;border-radius:6px;margin-top:10px;min-height:120px;background:var(--surface-elevated, #111)">
-            <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px">
-              <span style="font-size:16px">🔒</span>
-              <span style="font-size:10px;font-weight:600;opacity:.8">PRO</span>
-              <span style="font-size:9px;opacity:.5">Transit History</span>
-            </div>
-          </div>`;
-      }
-    }
-
-    // Sector exposure ring is PRO-gated (canvas donut with legend)
-    let ringSection = '';
-    if (sectors) {
-      if (isPro) {
-        ringSection = `
-          <div class="popup-section-title" style="margin-top:10px;font-size:10px;text-transform:uppercase;opacity:.6;letter-spacing:.06em">Sector Exposure</div>
-          <div data-hs2-ring="${escapeHtml(waterway.chokepointId)}" class="popup-hs2-ring-container"></div>`;
-      } else {
-        ringSection = `
-          <div class="sector-pro-gate" data-gate="chokepoint-sector-ring" style="position:relative;overflow:hidden;border-radius:6px;margin-top:10px;min-height:80px;background:var(--surface-elevated, #111)">
-            <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px">
-              <span style="font-size:16px">🔒</span>
-              <span style="font-size:10px;font-weight:600;opacity:.8">PRO</span>
-              <span style="font-size:9px;opacity:.5">Sector Breakdown</span>
-            </div>
-          </div>`;
-      }
-    }
+    const ringSection = sectors ? `
+      <div class="popup-section-title" style="margin-top:10px;font-size:10px;text-transform:uppercase;opacity:.6;letter-spacing:.06em">Trade Sector Mix</div>
+      <div data-hs2-ring="${escapeHtml(waterway.chokepointId)}" class="popup-hs2-ring-container"></div>` : '';
 
     return `
       <div class="popup-header waterway">
@@ -1401,9 +1069,7 @@ export class MapPopup {
             <span class="stat-value">${waterway.lat.toFixed(2)}°, ${waterway.lon.toFixed(2)}°</span>
           </div>
         </div>
-        ${sectorSection}
         ${ringSection}
-        ${chartSection}
       </div>
     `;
   }
@@ -1454,7 +1120,7 @@ export class MapPopup {
     const severityLabel = escapeHtml(event.severity.toUpperCase());
     const eventTypeLabel = escapeHtml(event.eventType.replace('_', ' ').toUpperCase());
     const icon = event.eventType === 'riot' ? '🔥' : event.eventType === 'strike' ? '✊' : '📢';
-    const sourceLabel = event.sourceType === 'acled' ? t('popups.protest.acledVerified') : t('popups.protest.gdelt');
+    const sourceLabel = t('popups.protest.gdelt');
     const validatedBadge = event.validated ? `<span class="popup-badge verified">${t('popups.verified')}</span>` : '';
     const fatalitiesSection = event.fatalities
       ? `<div class="popup-stat"><span class="stat-label">${t('popups.fatalities')}</span><span class="stat-value alert">${event.fatalities}</span></div>`
@@ -1636,52 +1302,6 @@ export class MapPopup {
     `;
   }
 
-  private renderAircraftPopup(pos: PositionSample): string {
-    const callsign = escapeHtml(pos.callsign || pos.icao24);
-    const onGroundBadge = pos.onGround ? 'low' : 'elevated';
-    const statusLabel = pos.onGround ? t('popups.aircraft.ground') : t('popups.aircraft.airborne');
-    const altDisplay = pos.altitudeFt > 0 ? `FL${Math.round(pos.altitudeFt / 100)} (${pos.altitudeFt.toLocaleString()} ft)` : t('popups.aircraft.ground');
-
-    return `
-      <div class="popup-header aircraft">
-        <span class="popup-icon">&#9992;</span>
-        <span class="popup-title">${callsign}</span>
-        <span class="popup-badge ${onGroundBadge}">${statusLabel}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-subtitle">ICAO24: ${escapeHtml(pos.icao24)}</div>
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.aircraft.altitude')}</span>
-            <span class="stat-value">${altDisplay}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.aircraft.speed')}</span>
-            <span class="stat-value">${pos.groundSpeedKts} kts</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.aircraft.heading')}</span>
-            <span class="stat-value">${Math.round(pos.trackDeg)}&deg;</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.aircraft.position')}</span>
-            <span class="stat-value">${pos.lat.toFixed(4)}&deg;, ${pos.lon.toFixed(4)}&deg;</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.source')}</span>
-            <span class="stat-value">${formatPositionSource(pos.source)}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.updated')}</span>
-            <span class="stat-value">${pos.observedAt.toLocaleTimeString()}</span>
-          </div>
-        </div>
-${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"><div class="wingbits-live-loading" style="font-size:11px;opacity:0.5;padding:4px 0">Loading Wingbits live data…</div></div>' : ''}
-      </div>
-    `;
-  }
-
   private renderAPTPopup(apt: APTGroup): string {
     const tacticsHtml = apt.tactics?.length
       ? `<div class="popup-tags">${apt.tactics.map(tactic => `<span class="popup-tag">${escapeHtml(tactic)}</span>`).join('')}</div>`
@@ -1714,58 +1334,6 @@ ${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"
         ${apt.description ? `<p class="popup-description">${escapeHtml(apt.description)}</p>` : ''}
         ${tacticsHtml}
         ${sectorsHtml}
-      </div>
-    `;
-  }
-
-
-  private renderCyberThreatPopup(threat: CyberThreat): string {
-    const severityClass = escapeHtml(threat.severity);
-    const sourceLabels: Record<string, string> = {
-      feodo: 'Feodo Tracker',
-      urlhaus: 'URLhaus',
-      c2intel: 'C2 Intel Feeds',
-      otx: 'AlienVault OTX',
-      abuseipdb: 'AbuseIPDB',
-    };
-    const sourceLabel = sourceLabels[threat.source] || threat.source;
-    const typeLabel = threat.type.replace(/_/g, ' ').toUpperCase();
-    const tags = (threat.tags || []).slice(0, 6);
-
-    return `
-      <div class="popup-header apt ${severityClass}">
-        <span class="popup-title">${t('popups.cyberThreat.title')}</span>
-        <span class="popup-badge ${severityClass}">${escapeHtml(threat.severity.toUpperCase())}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-subtitle">${escapeHtml(typeLabel)}</div>
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${escapeHtml(threat.indicatorType.toUpperCase())}</span>
-            <span class="stat-value">${escapeHtml(threat.indicator)}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.country')}</span>
-            <span class="stat-value">${escapeHtml(threat.country || t('popups.unknown'))}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.source')}</span>
-            <span class="stat-value">${escapeHtml(sourceLabel)}</span>
-          </div>
-          ${threat.malwareFamily ? `<div class="popup-stat">
-            <span class="stat-label">${t('popups.malware')}</span>
-            <span class="stat-value">${escapeHtml(threat.malwareFamily)}</span>
-          </div>` : ''}
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.lastSeen')}</span>
-            <span class="stat-value">${escapeHtml(threat.lastSeen ? new Date(threat.lastSeen).toLocaleString() : t('popups.unknown'))}</span>
-          </div>
-        </div>
-        ${tags.length > 0 ? `
-        <div class="popup-tags">
-          ${tags.map((tag) => `<span class="popup-tag">${escapeHtml(tag)}</span>`).join('')}
-        </div>` : ''}
       </div>
     `;
   }
@@ -1956,40 +1524,13 @@ ${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"
 
 
   private renderCablePopup(cable: UnderseaCable): string {
-    const advisory = this.getLatestCableAdvisory(cable.id);
-    const repairShip = this.getPriorityRepairShip(cable.id);
-    const healthRecord = getCableHealthRecord(cable.id);
 
-    // Health data takes priority over advisory for status display
-    let statusLabel: string;
-    let statusBadge: string;
-    if (healthRecord?.status === 'fault') {
-      statusLabel = t('popups.cable.fault');
-      statusBadge = 'high';
-    } else if (healthRecord?.status === 'degraded') {
-      statusLabel = t('popups.cable.degraded');
-      statusBadge = 'elevated';
-    } else if (advisory) {
-      statusLabel = advisory.severity === 'fault' ? t('popups.cable.fault') : t('popups.cable.degraded');
-      statusBadge = advisory.severity === 'fault' ? 'high' : 'elevated';
-    } else {
-      statusLabel = t('popups.cable.active');
-      statusBadge = 'low';
-    }
-    const repairEta = repairShip?.eta || advisory?.repairEta;
     const cableName = escapeHtml(cable.name.toUpperCase());
-    const safeStatusLabel = escapeHtml(statusLabel);
-    const safeRepairEta = repairEta ? escapeHtml(repairEta) : '';
-    const advisoryTitle = advisory ? escapeHtml(advisory.title) : '';
-    const advisoryImpact = advisory ? escapeHtml(advisory.impact) : '';
-    const advisoryDescription = advisory ? escapeHtml(advisory.description) : '';
-    const repairShipName = repairShip ? escapeHtml(repairShip.name) : '';
-    const repairShipNote = repairShip ? escapeHtml(repairShip.note || t('popups.repairShip.note')) : '';
 
     return `
       <div class="popup-header cable">
         <span class="popup-title">🌐 ${cableName}</span>
-        <span class="popup-badge ${statusBadge}">${cable.major ? t('popups.cable.major') : t('popups.cable.cable')}</span>
+        <span class="popup-badge low">${cable.major ? t('popups.cable.major') : t('popups.cable.cable')}</span>
         <button class="popup-close" aria-label="Close">×</button>
       </div>
       <div class="popup-body">
@@ -2003,187 +1544,8 @@ ${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"
             <span class="stat-label">${t('popups.waypoints')}</span>
             <span class="stat-value">${cable.points.length}</span>
           </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.status')}</span>
-            <span class="stat-value">${safeStatusLabel}</span>
-          </div>
-          ${repairEta ? `
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.repairEta')}</span>
-            <span class="stat-value">${safeRepairEta}</span>
-          </div>
-          ` : ''}
         </div>
-        ${advisory ? `
-          <div class="popup-section">
-            <span class="section-label">${t('popups.cable.advisory')}</span>
-            <div class="popup-tags">
-              <span class="popup-tag">${advisoryTitle}</span>
-              <span class="popup-tag">${advisoryImpact}</span>
-            </div>
-            <p class="popup-description">${advisoryDescription}</p>
-          </div>
-        ` : ''}
-        ${repairShip ? `
-          <div class="popup-section">
-            <span class="section-label">${t('popups.cable.repairDeployment')}</span>
-            <div class="popup-tags">
-              <span class="popup-tag">${repairShipName}</span>
-              <span class="popup-tag">${repairShip.status === 'on-station' ? t('popups.cable.repairStatus.onStation') : t('popups.cable.repairStatus.enRoute')}</span>
-            </div>
-            <p class="popup-description">${repairShipNote}</p>
-          </div>
-        ` : ''}
-        ${healthRecord?.evidence?.length ? `
-          <div class="popup-section">
-            <span class="section-label">${t('popups.cable.health.evidence')}</span>
-            <ul class="evidence-list">
-              ${healthRecord.evidence.map((e) => `<li class="evidence-item"><strong>${escapeHtml(e.source)}</strong>: ${escapeHtml(e.summary)}</li>`).join('')}
-            </ul>
-          </div>
-        ` : ''}
         <p class="popup-description">${t('popups.cable.description')}</p>
-      </div>
-    `;
-  }
-
-  private renderCableAdvisoryPopup(advisory: CableAdvisory): string {
-    const cable = UNDERSEA_CABLES.find((item) => item.id === advisory.cableId);
-    const timeAgo = this.getTimeAgo(advisory.reported);
-    const statusLabel = advisory.severity === 'fault' ? t('popups.cable.fault') : t('popups.cable.degraded');
-    const cableName = escapeHtml(cable?.name.toUpperCase() || advisory.cableId.toUpperCase());
-    const advisoryTitle = escapeHtml(advisory.title);
-    const advisoryImpact = escapeHtml(advisory.impact);
-    const advisoryEta = advisory.repairEta ? escapeHtml(advisory.repairEta) : '';
-    const advisoryDescription = escapeHtml(advisory.description);
-
-    return `
-      <div class="popup-header cable">
-        <span class="popup-title">🚨 ${cableName}</span>
-        <span class="popup-badge ${advisory.severity === 'fault' ? 'high' : 'elevated'}">${statusLabel}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-subtitle">${advisoryTitle}</div>
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.cableAdvisory.reported')}</span>
-            <span class="stat-value">${timeAgo}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.cableAdvisory.impact')}</span>
-            <span class="stat-value">${advisoryImpact}</span>
-          </div>
-          ${advisory.repairEta ? `
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.cableAdvisory.eta')}</span>
-            <span class="stat-value">${advisoryEta}</span>
-          </div>
-          ` : ''}
-        </div>
-        <p class="popup-description">${advisoryDescription}</p>
-      </div>
-    `;
-  }
-
-  private renderRepairShipPopup(ship: RepairShip): string {
-    const cable = UNDERSEA_CABLES.find((item) => item.id === ship.cableId);
-    const shipName = escapeHtml(ship.name.toUpperCase());
-    const cableLabel = escapeHtml(cable?.name || ship.cableId);
-    const shipEta = escapeHtml(ship.eta);
-    const shipOperator = ship.operator ? escapeHtml(ship.operator) : '';
-    const shipNote = escapeHtml(ship.note || t('popups.repairShip.description'));
-
-    return `
-      <div class="popup-header cable">
-        <span class="popup-title">🚢 ${shipName}</span>
-        <span class="popup-badge elevated">${t('popups.repairShip.badge')}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-subtitle">${cableLabel}</div>
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.status')}</span>
-            <span class="stat-value">${ship.status === 'on-station' ? t('popups.repairShip.status.onStation') : t('popups.repairShip.status.enRoute')}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.cableAdvisory.eta')}</span>
-            <span class="stat-value">${shipEta}</span>
-          </div>
-          ${ship.operator ? `
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.operator')}</span>
-            <span class="stat-value">${shipOperator}</span>
-          </div>
-          ` : ''}
-        </div>
-        <p class="popup-description">${shipNote}</p>
-      </div>
-    `;
-  }
-
-  private getLatestCableAdvisory(cableId: string): CableAdvisory | undefined {
-    const advisories = this.cableAdvisories.filter((item) => item.cableId === cableId);
-    return advisories.reduce<CableAdvisory | undefined>((latest, advisory) => {
-      if (!latest) return advisory;
-      return advisory.reported.getTime() > latest.reported.getTime() ? advisory : latest;
-    }, undefined);
-  }
-
-  private getPriorityRepairShip(cableId: string): RepairShip | undefined {
-    const ships = this.repairShips.filter((item) => item.cableId === cableId);
-    if (ships.length === 0) return undefined;
-    const onStation = ships.find((ship) => ship.status === 'on-station');
-    return onStation || ships[0];
-  }
-
-  private renderOutagePopup(outage: InternetOutage): string {
-    const severityColors: Record<string, string> = {
-      'total': 'high',
-      'major': 'elevated',
-      'partial': 'low',
-    };
-    const severityLabels: Record<string, string> = {
-      'total': t('popups.outage.levels.total'),
-      'major': t('popups.outage.levels.major'),
-      'partial': t('popups.outage.levels.partial'),
-    };
-    const timeAgo = this.getTimeAgo(outage.pubDate);
-    const severityClass = escapeHtml(outage.severity);
-
-    return `
-      <div class="popup-header outage ${severityClass}">
-        <span class="popup-title">📡 ${escapeHtml(outage.country.toUpperCase())}</span>
-        <span class="popup-badge ${severityColors[outage.severity] || 'low'}">${severityLabels[outage.severity] || t('popups.outage.levels.disruption')}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-subtitle">${escapeHtml(outage.title)}</div>
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.severity')}</span>
-            <span class="stat-value">${escapeHtml(outage.severity.toUpperCase())}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.outage.reported')}</span>
-            <span class="stat-value">${timeAgo}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.coordinates')}</span>
-            <span class="stat-value">${outage.lat.toFixed(2)}°, ${outage.lon.toFixed(2)}°</span>
-          </div>
-        </div>
-        ${outage.categories && outage.categories.length > 0 ? `
-          <div class="popup-section">
-            <span class="section-label">${t('popups.outage.categories')}</span>
-            <div class="popup-tags">
-              ${outage.categories.slice(0, 5).map(c => `<span class="popup-tag">${escapeHtml(c)}</span>`).join('')}
-            </div>
-          </div>
-        ` : ''}
-        ${outage.description ? `<p class="popup-description">${escapeHtml(outage.description.slice(0, 250))}${outage.description.length > 250 ? '...' : ''}</p>` : ''}
-        <a href="${sanitizeUrl(outage.link)}" target="_blank" class="popup-link">${t('popups.outage.readReport')} →</a>
       </div>
     `;
   }
@@ -2654,7 +2016,7 @@ ${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"
           ${enrichedStats}
         </div>
         ${flight.note ? `<p class="popup-description">${note}</p>` : ''}
-${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"><div class="wingbits-live-loading" style="font-size:11px;opacity:0.5;padding:4px 0">Loading Wingbits live data…</div></div>' : ''}
+${''}
         <div class="popup-attribution">${t('popups.militaryFlight.attribution')}</div>
       </div>
     `;
@@ -3353,90 +2715,6 @@ ${isFeatureAvailable('wingbitsEnrichment') ? '<div class="wingbits-live-section"
     `;
   }
 
-  private normalizeSeverity(s: string): 'high' | 'medium' | 'low' {
-    const v = (s || '').trim().toLowerCase();
-    if (v === 'high') return 'high';
-    if (v === 'medium') return 'medium';
-    return 'low';
-  }
-
-  private renderIranEventPopup(event: IranEventPopupData): string {
-    const severity = this.normalizeSeverity(event.severity);
-    const timeAgo = event.timestamp ? this.getTimeAgo(new Date(event.timestamp)) : '';
-    const safeUrl = sanitizeUrl(event.sourceUrl);
-
-    const relatedHtml = event.relatedEvents && event.relatedEvents.length > 0 ? `
-        <div class="popup-section">
-          <span class="section-label">${t('popups.iranEvent.relatedEvents')}</span>
-          <ul class="cluster-list">
-            ${event.relatedEvents.map(r => {
-      const rSev = this.normalizeSeverity(r.severity);
-      const rTime = r.timestamp ? this.getTimeAgo(new Date(r.timestamp)) : '';
-      const rTitle = r.title.length > 60 ? r.title.slice(0, 60) + '…' : r.title;
-      return `<li class="cluster-item"><span class="popup-badge ${rSev}">${escapeHtml(rSev.toUpperCase())}</span> ${escapeHtml(rTitle)}${rTime ? ` <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(rTime)}</span>` : ''}</li>`;
-    }).join('')}
-          </ul>
-        </div>` : '';
-
-    return `
-      <div class="popup-header iranEvent ${severity}">
-        <span class="popup-title">${escapeHtml(event.title)}</span>
-        <span class="popup-badge ${severity}">${escapeHtml(severity.toUpperCase())}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.type')}</span>
-            <span class="stat-value">${escapeHtml(event.category)}</span>
-          </div>
-          ${event.locationName ? `<div class="popup-stat">
-            <span class="stat-label">${t('popups.location')}</span>
-            <span class="stat-value">${escapeHtml(event.locationName)}</span>
-          </div>` : ''}
-          ${timeAgo ? `<div class="popup-stat">
-            <span class="stat-label">${t('popups.time')}</span>
-            <span class="stat-value">${escapeHtml(timeAgo)}</span>
-          </div>` : ''}
-        </div>
-        ${relatedHtml}
-        ${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer nofollow" class="popup-link">${t('popups.source')} →</a>` : ''}
-      </div>
-    `;
-  }
-
-  private renderGpsJammingPopup(data: GpsJammingPopupData): string {
-    const isHigh = data.level === 'high';
-    const badgeClass = isHigh ? 'critical' : 'medium';
-    const headerColor = isHigh ? '#ff5050' : '#ffb432';
-    return `
-      <div class="popup-header" style="background:${headerColor}">
-        <span class="popup-title">${t('popups.gpsJamming.title')}</span>
-        <span class="popup-badge ${badgeClass}">${escapeHtml(data.level.toUpperCase())}</span>
-        <button class="popup-close" aria-label="Close">×</button>
-      </div>
-      <div class="popup-body">
-        <div class="popup-stats">
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.gpsJamming.navPerformance')}</span>
-            <span class="stat-value">${Number(data.npAvg).toFixed(2)}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.gpsJamming.samples')}</span>
-            <span class="stat-value">${data.sampleCount}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.gpsJamming.aircraft')}</span>
-            <span class="stat-value">${data.aircraftCount}</span>
-          </div>
-          <div class="popup-stat">
-            <span class="stat-label">${t('popups.gpsJamming.h3Hex')}</span>
-            <span class="stat-value" style="font-size:10px">${escapeHtml(data.h3)}</span>
-          </div>
-        </div>
-      </div>
-    `;
-  }
 }
 
 function formatRadiationSources(observation: RadiationObservation): string {

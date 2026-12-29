@@ -1,4 +1,4 @@
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 import { STORAGE_FACILITIES_KEY } from '../../../_shared/cache-keys';
 import type {
   ListStorageFacilitiesRequest,

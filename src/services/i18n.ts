@@ -37,10 +37,6 @@ export function getCurrentLanguage(): string {
   return 'en';
 }
 
-export function isRTL(): boolean {
-  return false;
-}
-
 export function getLocale(): string {
   return 'en-US';
 }

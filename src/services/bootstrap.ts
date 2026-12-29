@@ -1,5 +1,5 @@
 import { getPersistentCache, setPersistentCache } from '@/services/persistent-cache';
-import { isDesktopRuntime, toApiUrl } from '@/services/runtime';
+import { toApiUrl } from '@/services/runtime';
 
 const hydrationCache = new Map<string, unknown>();
 const BOOTSTRAP_CACHE_PREFIX = 'bootstrap:tier:';
@@ -166,7 +166,6 @@ export async function fetchBootstrapData(): Promise<void> {
 
   const fastCtrl = new AbortController();
   const slowCtrl = new AbortController();
-  const desktop = isDesktopRuntime();
   // Tier abort budgets:
   // - Fast tier (~10 keys, small payload) keeps an aggressive 1.2 s browser cap; it already meets that budget.
   // - Slow tier carries ~70 bootstrap keys (~500 KB). The previous 1.8 s browser cap was below realistic p95
@@ -176,8 +175,8 @@ export async function fetchBootstrapData(): Promise<void> {
   // - 3.0 s is a conservative bump to avoid that cascade. Further tuning should be driven by RUM / Sentry
   //   data once available; do not move this without evidence.
   // - Desktop budgets (5 s / 8 s) are unchanged — different network and dependency-loading constraints.
-  const fastTimeout = setTimeout(() => fastCtrl.abort(), desktop ? 5_000 : 1_200);
-  const slowTimeout = setTimeout(() => slowCtrl.abort(), desktop ? 8_000 : 3_000);
+  const fastTimeout = setTimeout(() => fastCtrl.abort(), 1_200);
+  const slowTimeout = setTimeout(() => slowCtrl.abort(), 3_000);
 
   try {
     const [slowState, fastState] = await Promise.all([

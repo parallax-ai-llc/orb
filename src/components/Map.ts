@@ -4,10 +4,9 @@ import { escapeHtml } from '@/utils/sanitize';
 import { getCSSColor } from '@/utils';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import type { Feature, Geometry } from 'geojson';
-import type { MapLayers, Hotspot, NewsItem, InternetOutage, RelatedAsset, AssetType, AisDisruptionEvent, AisDensityZone, CableAdvisory, RepairShip, SocialUnrestEvent, MilitaryFlight, MilitaryVessel, MilitaryFlightCluster, MilitaryVesselCluster, NaturalEvent, CyberThreat, CableHealthRecord } from '@/types';
-import type { AirportDelayAlert, PositionSample } from '@/services/aviation';
+import type { MapLayers, Hotspot, NewsItem, RelatedAsset, AssetType, AisDisruptionEvent, AisDensityZone, SocialUnrestEvent, MilitaryFlight, MilitaryVessel, MilitaryFlightCluster, MilitaryVesselCluster, NaturalEvent } from '@/types';
+import type { AirportDelayAlert } from '@/services/aviation';
 import type { Earthquake } from '@/services/earthquakes';
-import { type IranEvent, getIranEventCssColor, getIranEventSize } from '@/services/conflict';
 import type { TechHubActivity } from '@/services/tech-activity';
 import type { GeoHubActivity } from '@/services/geo-activity';
 import { getNaturalEventIcon } from '@/services/eonet';
@@ -44,11 +43,8 @@ import {
   CENTRAL_BANKS,
   COMMODITY_HUBS,
 } from '@/config';
-import { pinWebcam, isPinned } from '@/services/webcams/pinned-store';
-import type { WebcamEntry, WebcamCluster } from '@/generated/client/worldmonitor/webcam/v1/service_client';
 import { tokenizeForMatch, matchKeyword, findMatchingKeywords } from '@/utils/keyword-match';
 import { MapPopup } from './MapPopup';
-import type { GetChokepointStatusResponse } from '@/services/supply-chain';
 import {
   updateHotspotEscalation,
   getHotspotEscalation,
@@ -61,7 +57,6 @@ import { getAlertsNearLocation } from '@/services/geo-convergence';
 import { getCountryAtCoordinates, getCountryBbox } from '@/services/country-geometry';
 import type { CountryClickPayload } from './DeckGLMap';
 import { t } from '@/services/i18n';
-import type { ScenarioVisualState } from '@/config/scenario-templates';
 
 export type TimeRange = '1h' | '6h' | '24h' | '48h' | '7d' | 'all';
 export type MapView = 'global' | 'america' | 'mena' | 'eu' | 'asia' | 'latam' | 'africa' | 'oceania';
@@ -127,15 +122,10 @@ export class MapComponent {
   private earthquakes: Earthquake[] = [];
   private weatherAlerts: WeatherAlert[] = [];
   private radiationObservations: RadiationObservation[] = [];
-  private outages: InternetOutage[] = [];
   private aisDisruptions: AisDisruptionEvent[] = [];
   private aisDensity: AisDensityZone[] = [];
-  private cableAdvisories: CableAdvisory[] = [];
-  private repairShips: RepairShip[] = [];
-  private healthByCableId: Record<string, CableHealthRecord> = {};
   private protests: SocialUnrestEvent[] = [];
   private flightDelays: AirportDelayAlert[] = [];
-  private aircraftPositions: PositionSample[] = [];
   private militaryFlights: MilitaryFlight[] = [];
   private militaryFlightClusters: MilitaryFlightCluster[] = [];
   private militaryVessels: MilitaryVessel[] = [];
@@ -145,10 +135,6 @@ export class MapComponent {
   private techEvents: TechEventMarker[] = [];
   private techActivities: TechHubActivity[] = [];
   private geoActivities: GeoHubActivity[] = [];
-  private iranEvents: IranEvent[] = [];
-  private aptGroups: import('@/types').APTGroup[] = [];
-  private aptGroupsLoaded = false;
-  private webcamData: Array<WebcamEntry | WebcamCluster> = [];
   private news: NewsItem[] = [];
   private onTechHubClick?: (hub: TechHubActivity) => void;
   private onGeoHubClick?: (hub: GeoHubActivity) => void;
@@ -239,11 +225,6 @@ export class MapComponent {
       this.render();
     };
     window.addEventListener('theme-changed', this.handleThemeChange);
-
-    // Kick off lazy APT load if cyberThreats is already on at init (e.g. from URL/localStorage)
-    if (this.state.layers.cyberThreats && SITE_VARIANT !== 'tech' && SITE_VARIANT !== 'happy') {
-      this.loadAptGroups();
-    }
   }
 
   private setupResizeObserver(): void {
@@ -391,36 +372,34 @@ export class MapComponent {
     toggles.id = 'layerToggles';
 
     // Variant-aware layer buttons
-    const fullLayers: (keyof MapLayers)[] = [
-      'iranAttacks',                                      // Iran conflict
+    const fullLayers: (keyof MapLayers)[] = [                                      // Iran conflict
       'conflicts', 'hotspots', 'sanctions', 'protests',  // geopolitical
       'bases', 'nuclear', 'irradiators',                 // military/strategic
       'military',                                         // military tracking (flights + vessels)
-      'cables', 'pipelines', 'outages', 'datacenters',   // infrastructure
+      'cables', 'pipelines', 'datacenters',   // infrastructure
       // cyberThreats is intentionally hidden on SVG/mobile fallback (DeckGL desktop only).
       // storageFacilities + fuelShortages are also DeckGL-only — this file has no
       // SVG render path for them (see grep for existing 'pipelines' render at :1100).
       // Adding them here would surface a toggle that produces zero output. They're
       // already restricted to ['flat'] in LAYER_REGISTRY to hide from globe mode too.
-      'ais', 'flights', 'gpsJamming',                      // transport/interference
+      'ais', 'flights',                      // transport/interference
       'natural', 'weather',                               // natural
       'economic',                                         // economic
       'waterways',                                        // labels
       'ciiChoropleth',                                    // CII heat-map (DeckGL only, shown as disabled toggle)
     ];
     const techLayers: (keyof MapLayers)[] = [
-      'cables', 'datacenters', 'outages',                // tech infrastructure
+      'cables', 'datacenters',                // tech infrastructure
       'startupHubs', 'cloudRegions', 'accelerators', 'techHQs', 'techEvents', // tech ecosystem
       'natural', 'weather',                               // natural events
       'economic',                                         // economic/geographic
     ];
     const financeLayers: (keyof MapLayers)[] = [
       'stockExchanges', 'financialCenters', 'centralBanks', 'commodityHubs', // finance ecosystem
-      'cables', 'pipelines', 'outages',                   // infrastructure
+      'cables', 'pipelines',                   // infrastructure
       'sanctions', 'economic', 'waterways',               // geopolitical/economic
       'natural', 'weather',                               // natural events
     ];
-    const happyLayers: (keyof MapLayers)[] = [];
     // Energy variant — SVG/mobile fallback. Only include keys that actually render
     // in this file (commodityPorts/climate/tradeRoutes/resilienceScore/dayNight do
     // not, so they're omitted). Mirrors VARIANT_LAYER_ORDER.energy in
@@ -431,15 +410,13 @@ export class MapComponent {
       'ais',                                  // tanker positions at chokepoints
       'commodityHubs',                        // energy exchanges / hubs
       'minerals',                             // critical-minerals + energy-transition overlap
-      'sanctions',                            // energy sanctions flows
-      'outages',                              // power / energy system status
+      'sanctions',                              // power / energy system status
       'natural',                              // earthquakes near energy infrastructure
       'weather', 'fires',                     // operational risk
       'economic',                             // infrastructure context
     ];
     const layers = SITE_VARIANT === 'tech' ? techLayers
                  : SITE_VARIANT === 'finance' ? financeLayers
-                 : SITE_VARIANT === 'happy' ? happyLayers
                  : SITE_VARIANT === 'energy' ? energyLayers
                  : fullLayers;
     const layerLabelKeys: Partial<Record<keyof MapLayers, string>> = {
@@ -451,7 +428,6 @@ export class MapComponent {
       military: 'components.deckgl.layers.militaryActivity',
       cables: 'components.deckgl.layers.underseaCables',
       pipelines: 'components.deckgl.layers.pipelines',
-      outages: 'components.deckgl.layers.internetOutages',
       datacenters: 'components.deckgl.layers.aiDataCenters',
       ais: 'components.deckgl.layers.shipTraffic',
       flights: 'components.deckgl.layers.flightDelays',
@@ -469,8 +445,6 @@ export class MapComponent {
       centralBanks: 'components.deckgl.layers.centralBanks',
       commodityHubs: 'components.deckgl.layers.commodityHubs',
       gulfInvestments: 'components.deckgl.layers.gulfInvestments',
-      iranAttacks: 'components.deckgl.layers.iranAttacks',
-      gpsJamming: 'components.deckgl.layers.gpsJamming',
       ciiChoropleth: 'components.deckgl.layers.ciiChoropleth',
     };
     const getLayerLabel = (layer: keyof MapLayers): string => {
@@ -702,11 +676,6 @@ export class MapComponent {
         <div class="map-legend-item"><span class="legend-dot" style="background:#f59e0b"></span>${escapeHtml(t('components.deckgl.layers.cloudRegions').toUpperCase())}</div>
         <div class="map-legend-item"><span class="map-legend-icon" style="color:#a855f7">📅</span>${escapeHtml(t('components.deckgl.layers.techEvents').toUpperCase())}</div>
         <div class="map-legend-item"><span class="map-legend-icon" style="color:#4ecdc4">💾</span>${escapeHtml(t('components.deckgl.layers.aiDataCenters').toUpperCase())}</div>
-      `;
-    } else if (SITE_VARIANT === 'happy') {
-      // Happy variant legend — natural events only
-      legend.innerHTML = `
-        <div class="map-legend-item"><span class="map-legend-icon earthquake">●</span>${escapeHtml(t('components.deckgl.layers.naturalEvents').toUpperCase())}</div>
       `;
     } else {
       // Geopolitical variant legend
@@ -1242,15 +1211,11 @@ export class MapComponent {
         .curve(d3.curveCardinal);
 
       const isHighlighted = this.highlightedAssets.cable.has(cable.id);
-      const cableAdvisory = this.getCableAdvisory(cable.id);
-      const advisoryClass = cableAdvisory ? `cable-${cableAdvisory.severity}` : '';
-      const healthRecord = this.healthByCableId[cable.id];
-      const healthClass = healthRecord?.status === 'fault' ? 'cable-health-fault' : healthRecord?.status === 'degraded' ? 'cable-health-degraded' : '';
       const highlightClass = isHighlighted ? 'asset-highlight asset-highlight-cable' : '';
 
       const path = cableGroup
         .append('path')
-        .attr('class', `cable-path ${advisoryClass} ${healthClass} ${highlightClass}`.trim())
+        .attr('class', `cable-path ${highlightClass}`.trim())
         .attr('d', lineGenerator(cable.points));
 
       path.append('title').text(cable.name);
@@ -1443,11 +1408,6 @@ export class MapComponent {
       this.renderPorts(projection);
     }
 
-    // APT groups — rendered only when cyberThreats layer is active, loaded lazily
-    if (this.state.layers.cyberThreats && SITE_VARIANT !== 'tech' && this.aptGroups.length > 0) {
-      this.renderAPTMarkers(projection);
-    }
-
     // Nuclear facilities (always HTML - shapes convey status)
     if (this.state.layers.nuclear) {
       NUCLEAR_FACILITIES.forEach((facility) => {
@@ -1529,39 +1489,6 @@ export class MapComponent {
         });
 
         this.overlays.appendChild(clickArea);
-      });
-    }
-
-    // Iran events (severity-colored circles matching DeckGL layer)
-    if (this.state.layers.iranAttacks && this.iranEvents.length > 0) {
-      this.iranEvents.forEach((ev) => {
-        const pos = projection([ev.longitude, ev.latitude]);
-        if (!pos || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) return;
-
-        const size = getIranEventSize(ev.severity);
-        const color = getIranEventCssColor(ev);
-
-        const div = document.createElement('div');
-        div.className = 'iran-event-marker';
-        div.style.left = `${pos[0]}px`;
-        div.style.top = `${pos[1]}px`;
-        div.style.width = `${size}px`;
-        div.style.height = `${size}px`;
-        div.style.background = color;
-        div.title = `${ev.title} (${ev.category})`;
-
-        div.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const rect = this.container.getBoundingClientRect();
-          this.popup.show({
-            type: 'iranEvent',
-            data: ev,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-        });
-
-        this.overlays.appendChild(div);
       });
     }
 
@@ -1766,111 +1693,6 @@ export class MapComponent {
           this.popup.show({
             type: 'radiation',
             data: observation,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-        });
-
-        this.overlays.appendChild(div);
-      });
-    }
-
-    // Internet Outages (severity colors)
-    if (this.state.layers.outages) {
-      this.outages.forEach((outage) => {
-        const pos = projection([outage.lon, outage.lat]);
-        if (!pos) return;
-
-        const div = document.createElement('div');
-        div.className = `outage-marker ${outage.severity}`;
-        div.style.left = `${pos[0]}px`;
-        div.style.top = `${pos[1]}px`;
-
-        const icon = document.createElement('div');
-        icon.className = 'outage-icon';
-        icon.textContent = '📡';
-        div.appendChild(icon);
-
-        const label = document.createElement('div');
-        label.className = 'outage-label';
-        label.textContent = outage.country;
-        div.appendChild(label);
-
-        div.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const rect = this.container.getBoundingClientRect();
-          this.popup.show({
-            type: 'outage',
-            data: outage,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-        });
-
-        this.overlays.appendChild(div);
-      });
-    }
-
-    // Cable advisories & repair ships
-    if (this.state.layers.cables) {
-      this.cableAdvisories.forEach((advisory) => {
-        const pos = projection([advisory.lon, advisory.lat]);
-        if (!pos) return;
-
-        const div = document.createElement('div');
-        div.className = `cable-advisory-marker ${advisory.severity}`;
-        div.style.left = `${pos[0]}px`;
-        div.style.top = `${pos[1]}px`;
-
-        const icon = document.createElement('div');
-        icon.className = 'cable-advisory-icon';
-        icon.textContent = advisory.severity === 'fault' ? '⚡' : '⚠';
-        div.appendChild(icon);
-
-        const label = document.createElement('div');
-        label.className = 'cable-advisory-label';
-        label.textContent = this.getCableName(advisory.cableId);
-        div.appendChild(label);
-
-        div.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const rect = this.container.getBoundingClientRect();
-          this.popup.show({
-            type: 'cable-advisory',
-            data: advisory,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-        });
-
-        this.overlays.appendChild(div);
-      });
-
-      this.repairShips.forEach((ship) => {
-        const pos = projection([ship.lon, ship.lat]);
-        if (!pos) return;
-
-        const div = document.createElement('div');
-        div.className = `repair-ship-marker ${ship.status}`;
-        div.style.left = `${pos[0]}px`;
-        div.style.top = `${pos[1]}px`;
-
-        const icon = document.createElement('div');
-        icon.className = 'repair-ship-icon';
-        icon.textContent = '🚢';
-        div.appendChild(icon);
-
-        const label = document.createElement('div');
-        label.className = 'repair-ship-label';
-        label.textContent = ship.name;
-        div.appendChild(label);
-
-        div.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const rect = this.container.getBoundingClientRect();
-          this.popup.show({
-            type: 'repair-ship',
-            data: ship,
             x: e.clientX - rect.left,
             y: e.clientY - rect.top,
           });
@@ -2565,40 +2387,6 @@ export class MapComponent {
       });
     }
 
-    // Aircraft positions (simplified dots in SVG fallback, limited to 200)
-    if (this.state.layers.flights) {
-      this.aircraftPositions.slice(0, 200).forEach((ac) => {
-        const pt = projection([ac.lon, ac.lat]);
-        if (!pt) return;
-
-        const div = document.createElement('div');
-        div.className = 'aircraft-marker';
-        div.style.position = 'absolute';
-        div.style.left = `${pt[0]}px`;
-        div.style.top = `${pt[1]}px`;
-        div.style.transform = `rotate(${ac.trackDeg}deg)`;
-        div.style.fontSize = '12px';
-        div.style.color = ac.onGround ? '#888' : '#a064ff';
-        div.style.lineHeight = '1';
-        div.style.pointerEvents = 'auto';
-        div.style.cursor = 'pointer';
-        div.textContent = '\u25B2'; // ▲
-
-        div.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const rect = this.container.getBoundingClientRect();
-          this.popup.show({
-            type: 'aircraft',
-            data: ac,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-        });
-
-        this.overlays.appendChild(div);
-      });
-    }
-
     // Military Tracking (flights and vessels)
     if (this.state.layers.military) {
       // Render individual flights
@@ -2872,217 +2660,6 @@ export class MapComponent {
         this.overlays.appendChild(dot);
       });
     }
-
-    // Webcam markers (colored circles, gated by zoom >= 2)
-    if (this.state.layers.webcams && this.webcamData.length > 0 && this.state.zoom >= 2) {
-      const CATEGORY_COLORS: Record<string, string> = {
-        traffic: '#ffd700', city: '#00d4ff', landscape: '#45b7d1',
-        nature: '#96ceb4', beach: '#f4a460', water: '#4169e1', other: '#888888',
-      };
-      this.webcamData.forEach((cam) => {
-        const pos = projection([cam.lng, cam.lat]);
-        if (!pos || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) return;
-        const isCluster = 'count' in cam;
-        const radius = isCluster ? Math.min(4 + Math.sqrt((cam as WebcamCluster).count), 12) : 3;
-        const size = radius * 2;
-        const color = isCluster ? '#00d4ff' : (CATEGORY_COLORS[(cam as WebcamEntry).category] ?? '#888888');
-        const dot = document.createElement('div');
-        dot.className = 'webcam-dot';
-        dot.style.left = `${pos[0]}px`;
-        dot.style.top = `${pos[1]}px`;
-        dot.style.width = `${size}px`;
-        dot.style.height = `${size}px`;
-        dot.style.position = 'absolute';
-        dot.style.borderRadius = '50%';
-        dot.style.backgroundColor = color;
-        dot.style.opacity = '0.75';
-        dot.style.cursor = 'pointer';
-        dot.title = isCluster ? `${(cam as WebcamCluster).count} webcams` : ((cam as WebcamEntry).title || 'Webcam');
-        dot.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (isCluster) {
-            this.showWebcamClusterPopup(cam as WebcamCluster, e.clientX, e.clientY);
-          } else {
-            this.showWebcamTooltip(cam as WebcamEntry, e.clientX, e.clientY);
-          }
-        });
-        this.overlays.appendChild(dot);
-      });
-    }
-  }
-
-  private makeWebcamTooltipShell(): { tooltip: HTMLDivElement; closeBtn: HTMLButtonElement } {
-    this.container.querySelector('.webcam-tooltip')?.remove();
-    const tooltip = document.createElement('div');
-    tooltip.className = 'webcam-tooltip';
-    tooltip.style.cssText = [
-      'position:absolute',
-      'background:rgba(10,12,16,0.95)',
-      'border:1px solid rgba(60,120,60,0.6)',
-      'padding:8px 12px',
-      'border-radius:3px',
-      'font-size:11px',
-      'font-family:var(--font-mono)',
-      'color:#d4d4d4',
-      'max-width:240px',
-      'z-index:1000',
-      'pointer-events:auto',
-      'line-height:1.5',
-    ].join(';');
-    const closeBtn = document.createElement('button');
-    closeBtn.style.cssText = 'position:absolute;top:4px;right:4px;background:none;border:none;color:#888;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;';
-    closeBtn.setAttribute('aria-label', 'Close');
-    closeBtn.textContent = '×';
-    closeBtn.addEventListener('click', () => tooltip.remove());
-    tooltip.appendChild(closeBtn);
-    return { tooltip, closeBtn };
-  }
-
-  private placeWebcamTooltip(tooltip: HTMLElement, clientX: number, clientY: number): void {
-    const rect = this.container.getBoundingClientRect();
-    this.container.appendChild(tooltip);
-    const x = Math.min(clientX - rect.left + 10, rect.width - 260);
-    const y = Math.max(clientY - rect.top - 20, 4);
-    tooltip.style.left = `${x}px`;
-    tooltip.style.top = `${y}px`;
-    let hideTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => tooltip.remove(), 8000);
-    tooltip.addEventListener('mouseenter', () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; } });
-    tooltip.addEventListener('mouseleave', () => { hideTimer = setTimeout(() => tooltip.remove(), 2000); });
-  }
-
-  private showWebcamTooltip(cam: WebcamEntry, clientX: number, clientY: number): void {
-    const { tooltip } = this.makeWebcamTooltipShell();
-
-    const title = document.createElement('div');
-    title.style.cssText = 'font-weight:bold;color:#00d4ff;padding-right:18px;';
-    title.textContent = `\u{1F4F7} ${cam.title || cam.category || 'Webcam'}`;
-    tooltip.appendChild(title);
-
-    const meta = document.createElement('div');
-    meta.style.cssText = 'opacity:0.7;font-size:10px;margin-top:2px;';
-    meta.textContent = [cam.country, cam.category].filter(Boolean).join(' \u00B7 ');
-    if (meta.textContent) tooltip.appendChild(meta);
-
-    const previewDiv = document.createElement('div');
-    previewDiv.style.marginTop = '6px';
-    const loadingSpan = document.createElement('span');
-    loadingSpan.style.cssText = 'opacity:0.5;font-size:10px;';
-    loadingSpan.textContent = 'Loading preview...';
-    previewDiv.appendChild(loadingSpan);
-    tooltip.appendChild(previewDiv);
-
-    if (cam.webcamId) {
-      const link = document.createElement('a');
-      link.href = `https://www.windy.com/webcams/${cam.webcamId}`;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.style.cssText = 'display:block;margin-top:4px;color:#00d4ff;font-size:11px;text-decoration:none;';
-      link.textContent = 'Open on Windy \u2197';
-      tooltip.appendChild(link);
-    }
-
-    this.placeWebcamTooltip(tooltip, clientX, clientY);
-
-    if (cam.webcamId) {
-      import('@/services/webcams').then(({ fetchWebcamImage }) => {
-        fetchWebcamImage(cam.webcamId).then(img => {
-          if (!tooltip.isConnected) return;
-          previewDiv.replaceChildren();
-          if (img.thumbnailUrl) {
-            const imgEl = document.createElement('img');
-            imgEl.src = img.thumbnailUrl;
-            imgEl.style.cssText = 'width:200px;border-radius:4px;margin-bottom:4px;';
-            imgEl.loading = 'lazy';
-            previewDiv.appendChild(imgEl);
-          } else {
-            const span = document.createElement('span');
-            span.style.cssText = 'opacity:0.5;font-size:10px;';
-            span.textContent = 'Preview unavailable';
-            previewDiv.appendChild(span);
-          }
-
-          const pinBtn = document.createElement('button');
-          pinBtn.className = 'webcam-pin-btn';
-          const wcId = cam.webcamId;
-          if (isPinned(wcId)) {
-            pinBtn.classList.add('webcam-pin-btn--pinned');
-            pinBtn.textContent = '\u{1F4CC} Pinned';
-            pinBtn.disabled = true;
-          } else {
-            pinBtn.textContent = '\u{1F4CC} Pin';
-            pinBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              pinWebcam({
-                webcamId: wcId,
-                title: cam.title || img?.title || '',
-                lat: cam.lat,
-                lng: cam.lng,
-                category: cam.category || 'other',
-                country: cam.country || '',
-                playerUrl: img?.playerUrl || '',
-              });
-              pinBtn.classList.add('webcam-pin-btn--pinned');
-              pinBtn.textContent = '\u{1F4CC} Pinned';
-              pinBtn.disabled = true;
-            });
-          }
-          tooltip.appendChild(pinBtn);
-        });
-      });
-    } else {
-      previewDiv.remove();
-    }
-  }
-
-  private showWebcamClusterPopup(cam: WebcamCluster, clientX: number, clientY: number): void {
-    const { tooltip } = this.makeWebcamTooltipShell();
-
-    const header = document.createElement('div');
-    header.style.cssText = 'font-weight:bold;color:#00d4ff;padding-right:18px;';
-    header.textContent = `\u{1F4F7} ${cam.count} webcams — loading...`;
-    tooltip.appendChild(header);
-
-    this.placeWebcamTooltip(tooltip, clientX, clientY);
-
-    const currentZoom = this.state.zoom ?? 3;
-    import('@/services/webcams').then(({ fetchWebcams, getClusterCellSize }) => {
-      const margin = Math.max(0.5, getClusterCellSize(currentZoom));
-      fetchWebcams(10, {
-        w: cam.lng - margin, s: cam.lat - margin,
-        e: cam.lng + margin, n: cam.lat + margin,
-      }).then(result => {
-        if (!tooltip.isConnected) return;
-        const webcams = result.webcams.slice(0, 20);
-        header.textContent = `\u{1F4F7} ${webcams.length} webcams`;
-
-        const list = document.createElement('div');
-        list.style.cssText = 'max-height:200px;overflow-y:auto;margin-top:6px;';
-        for (const webcam of webcams) {
-          const item = document.createElement('div');
-          item.style.cssText = 'padding:3px 2px;cursor:pointer;color:#aaa;border-bottom:1px solid rgba(255,255,255,0.08);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-          const nameSpan = document.createElement('span');
-          nameSpan.textContent = webcam.title || webcam.category || 'Webcam';
-          item.appendChild(nameSpan);
-          if (webcam.country) {
-            const cc = document.createElement('span');
-            cc.style.cssText = 'float:right;opacity:0.4;font-size:10px;margin-left:6px;';
-            cc.textContent = webcam.country;
-            item.appendChild(cc);
-          }
-          item.addEventListener('mouseenter', () => { item.style.color = '#00d4ff'; });
-          item.addEventListener('mouseleave', () => { item.style.color = '#aaa'; });
-          item.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.showWebcamTooltip(webcam, e.clientX, e.clientY);
-          });
-          list.appendChild(item);
-        }
-        tooltip.appendChild(list);
-      }).catch(() => {
-        if (!tooltip.isConnected) return;
-        header.textContent = '\u{1F4F7} Failed to load webcam list';
-      });
-    });
   }
 
   private renderWaterways(projection: d3.GeoProjection): void {
@@ -3211,41 +2788,7 @@ export class MapComponent {
     });
   }
 
-  private async loadAptGroups(): Promise<void> {
-    const { APT_GROUPS } = await import('@/config/apt-groups');
-    this.aptGroups = APT_GROUPS;
-    this.aptGroupsLoaded = true;
-    this.render();
-  }
 
-  private renderAPTMarkers(projection: d3.GeoProjection): void {
-    this.aptGroups.forEach((apt) => {
-      const pos = projection([apt.lon, apt.lat]);
-      if (!pos) return;
-
-      const div = document.createElement('div');
-      div.className = 'apt-marker';
-      div.style.left = `${pos[0]}px`;
-      div.style.top = `${pos[1]}px`;
-      div.innerHTML = `
-        <div class="apt-icon">⚠</div>
-        <div class="apt-label">${escapeHtml(apt.name)}</div>
-      `;
-
-      div.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const rect = this.container.getBoundingClientRect();
-        this.popup.show({
-          type: 'apt',
-          data: apt,
-          x: e.clientX - rect.left,
-          y: e.clientY - rect.top,
-        });
-      });
-
-      this.overlays.appendChild(div);
-    });
-  }
 
   private getRelatedNews(hotspot: Hotspot): NewsItem[] {
     const conflictTopics = ['gaza', 'ukraine', 'ukrainian', 'russia', 'russian', 'israel', 'israeli', 'iran', 'iranian', 'china', 'chinese', 'taiwan', 'taiwanese', 'korea', 'korean', 'syria', 'syrian'];
@@ -3397,7 +2940,7 @@ export class MapComponent {
   }
 
   private static readonly ASYNC_DATA_LAYERS: Set<keyof MapLayers> = new Set([
-    'natural', 'weather', 'outages', 'ais', 'protests', 'flights', 'military', 'techEvents',
+    'natural', 'weather', 'ais', 'protests', 'flights', 'military', 'techEvents',
   ]);
 
   public toggleLayer(layer: keyof MapLayers, source: 'user' | 'programmatic' = 'user'): void {
@@ -3442,14 +2985,6 @@ export class MapComponent {
     if (btn) {
       (btn as HTMLElement).style.display = 'none';
     }
-  }
-
-  public setChokepointData(data: GetChokepointStatusResponse | null): void {
-    this.popup.setChokepointData(data);
-  }
-
-  public setScenarioState(_state: ScenarioVisualState | null): void {
-    // SVG renderer: scenario fill deferred (no iso2 data binding on country elements)
   }
 
   public setLayerLoading(layer: keyof MapLayers, loading: boolean): void {
@@ -3925,9 +3460,7 @@ export class MapComponent {
   }
 
   public setLayers(layers: MapLayers): void {
-    const prevCyber = this.state.layers.cyberThreats;
     this.state.layers = { ...layers };
-    if (this.state.layers.cyberThreats && !prevCyber && !this.aptGroupsLoaded) this.loadAptGroups();
     this.syncLayerButtons();
     this.render();
   }
@@ -3952,26 +3485,9 @@ export class MapComponent {
     this.render();
   }
 
-  public setOutages(outages: InternetOutage[]): void {
-    this.outages = outages;
-    this.render();
-  }
-
   public setAisData(disruptions: AisDisruptionEvent[], density: AisDensityZone[]): void {
     this.aisDisruptions = disruptions;
     this.aisDensity = density;
-    this.render();
-  }
-
-  public setCableActivity(advisories: CableAdvisory[], repairShips: RepairShip[]): void {
-    this.cableAdvisories = advisories;
-    this.repairShips = repairShips;
-    this.popup.setCableActivity(advisories, repairShips);
-    this.render();
-  }
-
-  public setCableHealth(healthMap: Record<string, CableHealthRecord>): void {
-    this.healthByCableId = healthMap;
     this.render();
   }
 
@@ -3982,11 +3498,6 @@ export class MapComponent {
 
   public setFlightDelays(delays: AirportDelayAlert[]): void {
     this.flightDelays = delays;
-    this.render();
-  }
-
-  public setAircraftPositions(positions: PositionSample[]): void {
-    this.aircraftPositions = positions;
     this.render();
   }
 
@@ -4012,22 +3523,8 @@ export class MapComponent {
     this.render();
   }
 
-  public setWebcams(markers: Array<WebcamEntry | WebcamCluster>): void {
-    this.webcamData = markers;
-    this.render();
-  }
-
   public setTechEvents(events: TechEventMarker[]): void {
     this.techEvents = events;
-    this.render();
-  }
-
-  public setCyberThreats(_threats: CyberThreat[]): void {
-    // SVG/mobile fallback intentionally does not render this layer to stay lightweight.
-  }
-
-  public setIranEvents(events: IranEvent[]): void {
-    this.iranEvents = events;
     this.render();
   }
 
@@ -4054,17 +3551,6 @@ export class MapComponent {
     this.onGeoHubClick = handler;
   }
 
-  private getCableAdvisory(cableId: string): CableAdvisory | undefined {
-    const advisories = this.cableAdvisories.filter((advisory) => advisory.cableId === cableId);
-    return advisories.reduce<CableAdvisory | undefined>((latest, advisory) => {
-      if (!latest) return advisory;
-      return advisory.reported.getTime() > latest.reported.getTime() ? advisory : latest;
-    }, undefined);
-  }
-
-  private getCableName(cableId: string): string {
-    return UNDERSEA_CABLES.find((cable) => cable.id === cableId)?.name || cableId;
-  }
 
   public getHotspotLevels(): Record<string, string> {
     const levels: Record<string, string> = {};

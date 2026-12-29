@@ -205,10 +205,6 @@ export function detectConvergence(): GeoConvergenceAlert[] {
   return detectGeoConvergence(new Set());
 }
 
-export function clearCells(): void {
-  cells.clear();
-}
-
 export function getCellCount(): number {
   return cells.size;
 }

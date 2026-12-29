@@ -6,17 +6,12 @@ const H = 1920;
 
 function humanizeSignalType(type: string): string {
   const map: Record<string, string> = {
-    prediction_leads_news: 'Prediction Leading',
-    news_leads_markets: 'News Leading',
-    silent_divergence: 'Silent Divergence',
     velocity_spike: 'Velocity Spike',
     keyword_spike: 'Keyword Spike',
     convergence: 'Convergence',
     triangulation: 'Triangulation',
     flow_drop: 'Flow Drop',
-    flow_price_divergence: 'Flow/Price Divergence',
     geo_convergence: 'Geographic Convergence',
-    explained_market_move: 'Market Move Explained',
     sector_cascade: 'Sector Cascade',
     military_surge: 'Military Surge',
     military_flight: 'Military Flights',
@@ -189,7 +184,7 @@ export async function renderStoryToCanvas(data: StoryData): Promise<HTMLCanvasEl
   }
 
   // ── ACTIVE SIGNALS ──
-  const hasSignals = data.signals.protests + data.signals.militaryFlights + data.signals.militaryVessels + data.signals.outages > 0;
+  const hasSignals = data.signals.protests + data.signals.militaryFlights + data.signals.militaryVessels > 0;
   if (hasSignals) {
     y += 40;
     drawSeparator(ctx, y, PAD);
@@ -201,7 +196,6 @@ export async function renderStoryToCanvas(data: StoryData): Promise<HTMLCanvasEl
       { icon: '📢', label: 'Protests', count: data.signals.protests, color: '#f97316' },
       { icon: '✈', label: 'Military Aircraft', count: data.signals.militaryFlights, color: '#ef4444' },
       { icon: '⚓', label: 'Military Vessels', count: data.signals.militaryVessels, color: '#3b82f6' },
-      { icon: '🌐', label: 'Internet Outages', count: data.signals.outages, color: '#8b5cf6' },
     ].filter(s => s.count > 0);
 
     const colW = (RIGHT - PAD) / Math.min(sigItems.length, 4);
@@ -351,29 +345,6 @@ export async function renderStoryToCanvas(data: StoryData): Promise<HTMLCanvasEl
       ctx.fillStyle = '#ef4444';
       ctx.font = '700 24px Inter, system-ui, sans-serif';
       ctx.fillText('⚠ STRIKE CAPABLE', PAD, y);
-    }
-  }
-
-  // ── PREDICTION MARKETS ──
-  if (data.markets.length > 0 && y < FOOTER_Y - 150) {
-    y += 40;
-    drawSeparator(ctx, y, PAD);
-    y += 46;
-    drawSectionHeader(ctx, 'PREDICTION MARKETS', PAD, y);
-
-    for (const m of data.markets.slice(0, 4)) {
-      y += 50;
-      ctx.fillStyle = '#ddd';
-      ctx.font = '400 26px Inter, system-ui, sans-serif';
-      ctx.fillText(truncateText(ctx, m.title, RIGHT - PAD - 120), PAD, y);
-
-      const pct = Math.round(m.yesPrice);
-      const pctStr = `${pct}%`;
-      const pctColor = pct >= 70 ? '#ef4444' : pct >= 40 ? '#eab308' : '#22c55e';
-      ctx.fillStyle = pctColor;
-      ctx.font = '700 28px Inter, system-ui, sans-serif';
-      const pctW = ctx.measureText(pctStr).width;
-      ctx.fillText(pctStr, RIGHT - pctW, y);
     }
   }
 

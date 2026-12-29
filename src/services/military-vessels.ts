@@ -8,12 +8,10 @@ import {
 } from '@/config/military';
 import {
   registerAisCallback,
-  unregisterAisCallback,
   isAisConfigured,
   initAisStream,
   type AisPositionData,
 } from './maritime';
-import { fetchUSNIFleetReport, mergeUSNIWithAIS } from './usni-fleet';
 
 // Cache for API responses
 let vesselCache: { data: MilitaryVessel[]; timestamp: number } | null = null;
@@ -28,7 +26,6 @@ const VESSEL_STALE_TIME = 60 * 60 * 1000; // 1 hour - consider vessel stale
 // Tracking state
 let isTracking = false;
 let messageCount = 0;
-let historyCleanupIntervalId: ReturnType<typeof setInterval> | null = null;
 
 // Circuit breaker
 const breaker = createCircuitBreaker<{ vessels: MilitaryVessel[]; clusters: MilitaryVesselCluster[] }>({
@@ -498,15 +495,7 @@ function clusterVessels(vessels: MilitaryVessel[]): MilitaryVesselCluster[] {
 
 // Initialize cleanup interval
 if (typeof window !== 'undefined') {
-  historyCleanupIntervalId = setInterval(cleanup, HISTORY_CLEANUP_INTERVAL);
-}
-
-/** Stop the periodic history cleanup (for teardown / testing). */
-export function stopVesselHistoryCleanup(): void {
-  if (historyCleanupIntervalId) {
-    clearInterval(historyCleanupIntervalId);
-    historyCleanupIntervalId = null;
-  }
+  setInterval(cleanup, HISTORY_CLEANUP_INTERVAL);
 }
 
 /**
@@ -532,27 +521,6 @@ export function initMilitaryVesselStream(): void {
   }
 }
 
-/**
- * Disconnect from vessel stream
- */
-export function disconnectMilitaryVesselStream(): void {
-  if (!isTracking) return;
-
-  unregisterAisCallback(processAisPosition);
-  isTracking = false;
-}
-
-/**
- * Get current tracking status
- */
-export function getMilitaryVesselStatus(): { connected: boolean; vessels: number; messages: number } {
-  return {
-    connected: isTracking,
-    vessels: trackedVessels.size,
-    messages: messageCount,
-  };
-}
-
 // Cache TTL
 const CACHE_TTL = 30 * 1000; // 30 seconds
 
@@ -567,7 +535,6 @@ export async function fetchMilitaryVessels(): Promise<{
   return breaker.execute(async () => {
     let vessels: MilitaryVessel[] = [];
 
-    // Check cache first, but still run USNI merge so output is consistent.
     if (vesselCache && Date.now() - vesselCache.timestamp < CACHE_TTL) {
       vessels = vesselCache.data;
     } else {
@@ -591,54 +558,8 @@ export async function fetchMilitaryVessels(): Promise<{
     // Generate AIS-only clusters
     const aisClusters = clusterVessels(vessels);
 
-    // Merge with USNI Fleet Tracker data (non-blocking)
-    try {
-      const usniReport = await fetchUSNIFleetReport();
-      if (usniReport && usniReport.vessels.length > 0) {
-        const merged = mergeUSNIWithAIS(vessels, usniReport, aisClusters);
-        return merged;
-      }
-    } catch (e) {
-      console.warn('[Military Vessels] USNI merge failed, using AIS only:', (e as Error).message);
-    }
-
     return { vessels, clusters: aisClusters };
   }, { vessels: [], clusters: [] });
-}
-
-/**
- * Get status string for circuit breaker
- */
-export function getMilitaryVesselsStatus(): string {
-  return breaker.getStatus();
-}
-
-/**
- * Get vessel by MMSI
- */
-export function getVesselByMmsi(mmsi: string): MilitaryVessel | undefined {
-  return trackedVessels.get(mmsi);
-}
-
-/**
- * Get vessels near a specific location
- */
-export function getVesselsNearLocation(lat: number, lon: number, radiusDeg: number = 2): MilitaryVessel[] {
-  const result: MilitaryVessel[] = [];
-  for (const vessel of trackedVessels.values()) {
-    const distance = Math.sqrt((vessel.lat - lat) ** 2 + (vessel.lon - lon) ** 2);
-    if (distance <= radiusDeg) {
-      result.push(vessel);
-    }
-  }
-  return result;
-}
-
-/**
- * Get dark (AIS-disabled) vessels
- */
-export function getDarkVessels(): MilitaryVessel[] {
-  return Array.from(trackedVessels.values()).filter((v) => v.isDark);
 }
 
 /**

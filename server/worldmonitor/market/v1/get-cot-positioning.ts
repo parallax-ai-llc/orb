@@ -4,7 +4,7 @@ import type {
   GetCotPositioningResponse,
   CotInstrument,
 } from '../../../../src/generated/server/worldmonitor/market/v1/service_server';
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'market:cot:v1';
 
@@ -26,7 +26,7 @@ export async function getCotPositioning(
   _req: GetCotPositioningRequest,
 ): Promise<GetCotPositioningResponse> {
   try {
-    const raw = await getCachedJson(SEED_CACHE_KEY, true) as { instruments?: RawInstrument[]; reportDate?: string } | null;
+    const raw = await getCachedJson(SEED_CACHE_KEY) as { instruments?: RawInstrument[]; reportDate?: string } | null;
     if (!raw?.instruments || raw.instruments.length === 0) {
       return { instruments: [], reportDate: '', unavailable: true };
     }

@@ -1,23 +1,7 @@
 // Commodity variant: Expanded commodity and mining company market symbols
 // Replaces the generic COMMODITIES and MARKET_SYMBOLS for the commodity variant
 
-import type { Commodity, MarketSymbol, Sector } from '@/types';
-
-// Commodity-focused sector ETFs
-export const COMMODITY_SECTORS: Sector[] = [
-  { symbol: 'GDX', name: 'Gold Miners' },
-  { symbol: 'GDXJ', name: 'Jr Gold Miners' },
-  { symbol: 'XLE', name: 'Energy' },
-  { symbol: 'XLB', name: 'Materials' },
-  { symbol: 'COPX', name: 'Copper Miners' },
-  { symbol: 'LIT', name: 'Lithium & Battery' },
-  { symbol: 'REMX', name: 'Rare Earth/Strat' },
-  { symbol: 'URA', name: 'Uranium' },
-  { symbol: 'SIL', name: 'Silver Miners' },
-  { symbol: 'PICK', name: 'Diversified Metals' },
-  { symbol: 'PALL', name: 'Palladium' },
-  { symbol: 'PPLT', name: 'Platinum' },
-];
+import type { Commodity, MarketSymbol } from '@/types';
 
 // Expanded commodity futures and proxies
 export const COMMODITY_PRICES: Commodity[] = [

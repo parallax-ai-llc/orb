@@ -7,7 +7,6 @@ import type {
   ListPipelinesResponse,
   PipelineEntry,
   GetPipelineDetailResponse,
-  ListEnergyDisruptionsResponse,
   EnergyDisruptionEntry,
 } from '@/generated/client/worldmonitor/supply_chain/v1/service_client';
 import { formatEventWindow, formatCapacityOffline } from '@/shared/disruption-timeline';
@@ -271,13 +270,9 @@ export class PipelineStatusPanel extends Panel {
     this.detailEvents = undefined;
     this.render();
     try {
-      const [d, events] = await Promise.all([
-        client.getPipelineDetail({ pipelineId }),
-        client.listEnergyDisruptions({ assetId: pipelineId, assetType: 'pipeline', ongoingOnly: false }),
-      ]);
+      const d = await client.getPipelineDetail({ pipelineId });
       if (!this.element?.isConnected || this.selectedId !== pipelineId) return;
       this.detail = d;
-      this.detailEvents = (events as ListEnergyDisruptionsResponse)?.events ?? [];
       this.detailLoading = false;
       this.render();
     } catch {

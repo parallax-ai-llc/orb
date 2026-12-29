@@ -13,7 +13,7 @@ import type {
 } from '../../../../src/generated/server/worldmonitor/displacement/v1/service_server';
 
 import { CHROME_UA } from '../../../_shared/constants';
-import { cachedFetchJson, getCachedJson } from '../../../_shared/redis';
+import { cachedFetchJson } from '../../../_shared/cache';
 
 const REDIS_CACHE_KEY = 'displacement:summary:v1';
 const REDIS_CACHE_TTL = 43200; // 12 hr — annual UNHCR data, very slow-moving
@@ -124,36 +124,6 @@ interface MergedCountry {
   hostTotal: number;
 }
 
-// ---------- Seed-first helpers ----------
-
-async function trySeededData(req: GetDisplacementSummaryRequest): Promise<GetDisplacementSummaryResponse | null> {
-  try {
-    const year = req.year > 0 ? req.year : new Date().getFullYear();
-    const seedKey = `${REDIS_CACHE_KEY}:${year}`;
-    const [seedData, seedMeta] = await Promise.all([
-      getCachedJson(seedKey, true) as Promise<GetDisplacementSummaryResponse | null>,
-      getCachedJson('seed-meta:displacement:summary', true) as Promise<{ fetchedAt?: number } | null>,
-    ]);
-
-    if (!seedData?.summary) return null;
-
-    const fetchedAt = seedMeta?.fetchedAt ?? 0;
-    const isFresh = Date.now() - fetchedAt < SEED_FRESHNESS_MS;
-
-    if (isFresh || !process.env.SEED_FALLBACK_DISPLACEMENT) {
-      const summary = { ...seedData.summary };
-      if (req.countryLimit > 0) summary.countries = summary.countries.slice(0, req.countryLimit);
-      const flowLimit = req.flowLimit > 0 ? req.flowLimit : 50;
-      summary.topFlows = summary.topFlows.slice(0, flowLimit);
-      return { summary };
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 // ---------- RPC handler ----------
 
 export async function getDisplacementSummary(
@@ -170,10 +140,6 @@ export async function getDisplacementSummary(
   };
 
   try {
-    const seeded = await trySeededData(req);
-    if (seeded) return seeded;
-
-    // Redis shared cache (keyed by year)
     const year = req.year > 0 ? req.year : new Date().getFullYear();
     const cacheKey = `${REDIS_CACHE_KEY}:${year}`;
 

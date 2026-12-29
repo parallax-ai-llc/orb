@@ -377,14 +377,6 @@ export function analyzeFlightsForSurge(flights: MilitaryFlight[]): SurgeAlert[] 
   return newAlerts;
 }
 
-export function getActiveSurges(): SurgeAlert[] {
-  return Array.from(activeSurges.values());
-}
-
-export function getTheaterActivity(theaterId: string): TheaterActivity[] {
-  return activityHistory.get(theaterId) || [];
-}
-
 // ============ FOREIGN MILITARY CONCENTRATION DETECTION ============
 
 function getRegionForPosition(lat: number, lon: number): GeoRegion | null {
@@ -597,10 +589,6 @@ export function foreignPresenceToSignal(alert: ForeignPresenceAlert): {
     data: metadata,
     metadata,
   };
-}
-
-export function getActiveForeignPresence(): ForeignPresenceAlert[] {
-  return Array.from(activeForeignPresence.values());
 }
 
 // ============ SURGE DETECTION (baseline-based) ============
@@ -981,10 +969,4 @@ export function recalcPostureWithVessels(postures: TheaterPostureSummary[]): voi
           ? `Elevated military activity - ${p.theaterName} (${assetSummary})`
           : `Normal activity - ${p.theaterName}`;
   }
-}
-
-export function getCriticalPostures(flights: MilitaryFlight[]): TheaterPostureSummary[] {
-  return getTheaterPostureSummaries(flights).filter(
-    (p) => p.postureLevel === 'critical' || (p.postureLevel === 'elevated' && p.strikeCapable)
-  );
 }

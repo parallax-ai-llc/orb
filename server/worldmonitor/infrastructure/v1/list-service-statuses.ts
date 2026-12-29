@@ -6,8 +6,7 @@ import type {
   ServiceOperationalStatus,
 } from '../../../../src/generated/server/worldmonitor/infrastructure/v1/service_server';
 
-import { UPSTREAM_TIMEOUT_MS } from './_shared';
-import { cachedFetchJsonWithMeta, setCachedJson } from '../../../_shared/redis';
+import { cachedFetchJson } from '../../../_shared/cache';
 import { CHROME_UA } from '../../../_shared/constants';
 
 // ========================================================================
@@ -127,7 +126,7 @@ async function checkServiceStatus(service: ServiceDef): Promise<ServiceStatus> {
     const start = Date.now();
     const response = await fetch(service.statusPage, {
       headers,
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(10_000),
     });
     const latencyMs = Date.now() - start;
 
@@ -312,7 +311,7 @@ export async function listServiceStatuses(
   req: ListServiceStatusesRequest,
 ): Promise<ListServiceStatusesResponse> {
   try {
-    const { data: results, source } = await cachedFetchJsonWithMeta<ServiceStatus[]>(INFRA_CACHE_KEY, INFRA_CACHE_TTL, async () => {
+    const results = await cachedFetchJson<ServiceStatus[]>(INFRA_CACHE_KEY, INFRA_CACHE_TTL, async () => {
       const fresh = await Promise.all(SERVICES.map(checkServiceStatus));
       return fresh.length > 0 ? fresh : null;
     });
@@ -320,9 +319,6 @@ export async function listServiceStatuses(
     const effective = results || fallbackStatusesCache?.data || [];
     if (results) {
       fallbackStatusesCache = { data: results, ts: Date.now() };
-      if (source === 'fresh') {
-        setCachedJson('seed-meta:infra:service-statuses', { fetchedAt: Date.now(), recordCount: results.length }, 604800).catch(() => {});
-      }
     }
 
     return { statuses: filterAndSortStatuses(effective, req) };

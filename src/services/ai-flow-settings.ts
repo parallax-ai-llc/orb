@@ -1,17 +1,6 @@
-/**
- * Quick Settings — Web-only user preferences for AI pipeline and map behavior.
- * Desktop (Tauri) manages AI config via its own settings window.
- *
- * TODO: Migrate panel visibility, sources, and language selector into this
- *       settings hub once the UI is extended with additional sections.
- */
-
-import { isDesktopRuntime } from './runtime';
-
+/** Viewer preferences kept in this browser. */
 const STORAGE_KEY_BROWSER_MODEL = 'wm-ai-flow-browser-model';
-const STORAGE_KEY_CLOUD_LLM = 'wm-ai-flow-cloud-llm';
 const STORAGE_KEY_MAP_NEWS_FLASH = 'wm-map-news-flash';
-const STORAGE_KEY_HEADLINE_MEMORY = 'wm-headline-memory';
 const STORAGE_KEY_BADGE_ANIMATION = 'wm-badge-animation';
 const STORAGE_KEY_STREAM_QUALITY = 'wm-stream-quality';
 const EVENT_NAME = 'ai-flow-changed';
@@ -19,9 +8,7 @@ const STREAM_QUALITY_EVENT = 'stream-quality-changed';
 
 export interface AiFlowSettings {
   browserModel: boolean;
-  cloudLlm: boolean;
   mapNewsFlash: boolean;
-  headlineMemory: boolean;
   badgeAnimation: boolean;
 }
 
@@ -45,61 +32,27 @@ function writeBool(key: string, value: boolean): void {
 
 const STORAGE_KEY_MAP: Record<keyof AiFlowSettings, string> = {
   browserModel: STORAGE_KEY_BROWSER_MODEL,
-  cloudLlm: STORAGE_KEY_CLOUD_LLM,
   mapNewsFlash: STORAGE_KEY_MAP_NEWS_FLASH,
-  headlineMemory: STORAGE_KEY_HEADLINE_MEMORY,
   badgeAnimation: STORAGE_KEY_BADGE_ANIMATION,
 };
 
 const DEFAULTS: AiFlowSettings = {
   browserModel: false,
-  cloudLlm: true,
   mapNewsFlash: true,
-  headlineMemory: false,
   badgeAnimation: false,
 };
 
 export function getAiFlowSettings(): AiFlowSettings {
   return {
     browserModel: readBool(STORAGE_KEY_BROWSER_MODEL, DEFAULTS.browserModel),
-    cloudLlm: readBool(STORAGE_KEY_CLOUD_LLM, DEFAULTS.cloudLlm),
     mapNewsFlash: readBool(STORAGE_KEY_MAP_NEWS_FLASH, DEFAULTS.mapNewsFlash),
-    headlineMemory: readBool(STORAGE_KEY_HEADLINE_MEMORY, DEFAULTS.headlineMemory),
     badgeAnimation: readBool(STORAGE_KEY_BADGE_ANIMATION, DEFAULTS.badgeAnimation),
   };
-}
-
-/**
- * Effective Headline Memory state. Headline Memory implementation requires
- * a local embeddings model in the ML worker, so on web it can only function
- * when the Browser Local Model parent toggle is also enabled — otherwise
- * we'd silently download/run an ML model the user opted out of via the
- * parent toggle. The persisted value is preserved (the settings UI reads
- * `getAiFlowSettings().headlineMemory` for the raw value) so re-enabling
- * Browser Local Model restores the user's prior Headline Memory choice.
- *
- * The Browser Local Model toggle is web-only — `preferences-content.ts`
- * skips rendering it on desktop, and `App.ts` initializes the ML worker
- * unconditionally on desktop. So the parent gate must be skipped on
- * desktop, otherwise Headline Memory would be silently dead on every
- * desktop install (the hidden web key never flips to true).
- */
-export function isHeadlineMemoryEnabled(): boolean {
-  const headline = readBool(STORAGE_KEY_HEADLINE_MEMORY, DEFAULTS.headlineMemory);
-  if (!headline) return false;
-  if (isDesktopRuntime()) return true;
-  const browser = readBool(STORAGE_KEY_BROWSER_MODEL, DEFAULTS.browserModel);
-  return browser;
 }
 
 export function setAiFlowSetting(key: keyof AiFlowSettings, value: boolean): void {
   writeBool(STORAGE_KEY_MAP[key], value);
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { key } }));
-}
-
-export function isAnyAiProviderEnabled(): boolean {
-  const s = getAiFlowSettings();
-  return s.cloudLlm || s.browserModel;
 }
 
 export function subscribeAiFlowChange(cb: (changedKey?: keyof AiFlowSettings) => void): () => void {

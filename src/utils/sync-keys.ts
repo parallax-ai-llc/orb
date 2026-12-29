@@ -36,5 +36,3 @@ export const CLOUD_SYNC_KEYS = [
   // Live-stream mode
   'wm-live-streams-always-on',
 ] as const;
-
-export type CloudSyncKey = (typeof CLOUD_SYNC_KEYS)[number];

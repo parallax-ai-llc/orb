@@ -11,7 +11,7 @@ import type {
 } from '../../../../src/generated/server/worldmonitor/unrest/v1/service_server';
 
 import { sortBySeverityAndRecency } from './_shared';
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'unrest:events:v1';
 
@@ -40,7 +40,7 @@ export async function listUnrestEvents(
   req: ListUnrestEventsRequest,
 ): Promise<ListUnrestEventsResponse> {
   try {
-    const seedData = await getCachedJson(SEED_CACHE_KEY, true) as ListUnrestEventsResponse | null;
+    const seedData = await getCachedJson(SEED_CACHE_KEY) as ListUnrestEventsResponse | null;
     const filtered = filterSeedEvents(seedData?.events || [], req);
     const sorted = sortBySeverityAndRecency(filtered);
     return { events: sorted, clusters: [], pagination: undefined };

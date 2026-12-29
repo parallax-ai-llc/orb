@@ -4,10 +4,10 @@ import type {
   ReverseGeocodeRequest,
   ReverseGeocodeResponse,
 } from '../../../../src/generated/server/worldmonitor/infrastructure/v1/service_server';
-import { getCachedJson, setCachedJson } from '../../../_shared/redis';
+import { getCachedJson, setCachedJson } from '../../../_shared/cache';
 
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org/reverse';
-const CHROME_UA = 'WorldMonitor/2.0 (https://worldmonitor.app)';
+const CHROME_UA = 'Orb/1.0 (https://orb.parallax.kr)';
 
 interface ReverseCacheEntry {
   country?: string;

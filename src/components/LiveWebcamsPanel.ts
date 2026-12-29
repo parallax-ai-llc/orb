@@ -1,6 +1,5 @@
 import { Panel } from './Panel';
 import { IDLE_PAUSE_MS, STORAGE_KEYS } from '@/config';
-import { isDesktopRuntime, getLocalApiPort } from '@/services/runtime';
 import { escapeHtml } from '@/utils/sanitize';
 import { t } from '../services/i18n';
 import { track, trackWebcamSelected, trackWebcamRegionFiltered } from '@/services/analytics';
@@ -15,41 +14,34 @@ interface WebcamFeed {
   city: string;
   country: string;
   region: WebcamRegion;
-  channelHandle: string;
-  fallbackVideoId: string;
+  /** Tried in order: stream ids change when a camera restarts. */
+  videoIds: string[];
 }
 
-// Verified YouTube live stream IDs — validated Feb 2026 via title cross-check.
-// IDs may rotate; update when stale.
+// Stream ids checked on 2026-12-29: live and playable in an embed.
 const WEBCAM_FEEDS: WebcamFeed[] = [
-  // Middle East — Jerusalem & Tehran adjacent (conflict hotspots)
-  { id: 'jerusalem', city: 'Jerusalem', country: 'Israel', region: 'middle-east', channelHandle: '@TheWesternWall', fallbackVideoId: 'e34xb-Fbl0U' },
-  { id: 'middle-east', city: 'Middle East', country: 'Multi', region: 'middle-east', channelHandle: '@MiddleEastCams', fallbackVideoId: 'oxT5R6I0N6E' },
-  { id: 'tel-aviv', city: 'Tel Aviv', country: 'Israel', region: 'middle-east', channelHandle: '@IsraelLiveCam', fallbackVideoId: 'gmtlJ_m2r5A' },
-  { id: 'mecca', city: 'Mecca', country: 'Saudi Arabia', region: 'middle-east', channelHandle: '@MakkahLive', fallbackVideoId: 'kJwEsQTegxk' },
-  { id: 'beirut-mtv', city: 'Beirut', country: 'Lebanon', region: 'middle-east', channelHandle: '@MTVLebanonNews', fallbackVideoId: 'djF-Lkgfp6k' },
-  // Europe
-  { id: 'kyiv', city: 'Kyiv', country: 'Ukraine', region: 'europe', channelHandle: '@DWNews', fallbackVideoId: '-Q7FuPINDjA' },
-  { id: 'odessa', city: 'Odessa', country: 'Ukraine', region: 'europe', channelHandle: '@UkraineLiveCam', fallbackVideoId: 'e2gC37ILQmk' },
-  { id: 'paris', city: 'Paris', country: 'France', region: 'europe', channelHandle: '@PalaisIena', fallbackVideoId: 'OzYp4NRZlwQ' },
-  { id: 'st-petersburg', city: 'St. Petersburg', country: 'Russia', region: 'europe', channelHandle: '@SPBLiveCam', fallbackVideoId: 'CjtIYbmVfck' },
-  { id: 'london', city: 'London', country: 'UK', region: 'europe', channelHandle: '@EarthCam', fallbackVideoId: 'Lxqcg1qt0XU' },
-  // Americas
-  { id: 'washington', city: 'Washington DC', country: 'USA', region: 'americas', channelHandle: '@AxisCommunications', fallbackVideoId: '1wV9lLe14aU' },
-  { id: 'new-york', city: 'New York', country: 'USA', region: 'americas', channelHandle: '@EarthCam', fallbackVideoId: '4qyZLflp-sI' },
-  { id: 'los-angeles', city: 'Los Angeles', country: 'USA', region: 'americas', channelHandle: '@VeniceVHotel', fallbackVideoId: 'EO_1LWqsCNE' },
-  { id: 'miami', city: 'Miami', country: 'USA', region: 'americas', channelHandle: '@FloridaLiveCams', fallbackVideoId: '5YCajRjvWCg' },
-  // Asia-Pacific — Taipei first (strait hotspot), then Shanghai, Tokyo, Seoul
-  { id: 'taipei', city: 'Taipei', country: 'Taiwan', region: 'asia', channelHandle: '@JackyWuTaipei', fallbackVideoId: 'z_fY1pj1VBw' },
-  { id: 'shanghai', city: 'Shanghai', country: 'China', region: 'asia', channelHandle: '@SkylineWebcams', fallbackVideoId: '76EwqI5XZIc' },
-  { id: 'tokyo', city: 'Tokyo', country: 'Japan', region: 'asia', channelHandle: '@TokyoLiveCam4K', fallbackVideoId: '_k-5U7IeK8g' },
-  { id: 'seoul', city: 'Seoul', country: 'South Korea', region: 'asia', channelHandle: '@UNvillage_live', fallbackVideoId: '-JhoMGoAfFc' },
-  { id: 'sydney', city: 'Sydney', country: 'Australia', region: 'asia', channelHandle: '@WebcamSydney', fallbackVideoId: '7pcL-0Wo77U' },
-  // Space
-  { id: 'iss-earth', city: 'ISS Earth View', country: 'Space', region: 'space', channelHandle: '@NASA', fallbackVideoId: 'vytmBNhc9ig' },
-  { id: 'nasa-live', city: 'NASA TV', country: 'Space', region: 'space', channelHandle: '@NASA', fallbackVideoId: 'zPH5KtjJFaQ' },
-  { id: 'space-x', city: 'SpaceX', country: 'Space', region: 'space', channelHandle: '@SpaceX', fallbackVideoId: 'fO9e9jnhYK8' },
-  { id: 'space-walk', city: 'Space', country: 'Space', region: 'space', channelHandle: '@NASA', fallbackVideoId: 'fO9e9jnhYK8' },
+  { id: 'jerusalem', city: 'Jerusalem', country: 'Israel', region: 'middle-east', videoIds: ['zp6LNSoq000', 'LMHUcDktP-w'] },
+  { id: 'middle-east', city: 'Middle East', country: 'Multi', region: 'middle-east', videoIds: ['fn_ZWTr0Tb8', 'jC8_C4yGHas'] },
+  { id: 'tel-aviv', city: 'Israel and Iran', country: 'Multi', region: 'middle-east', videoIds: ['jC8_C4yGHas', 'gmgk8oJnhPM'] },
+  { id: 'mecca', city: 'Mecca', country: 'Saudi Arabia', region: 'middle-east', videoIds: ['IsJTAdC3-Jw', 'CpLS_y8a2_8'] },
+  { id: 'kyiv', city: 'Ukraine', country: 'Ukraine', region: 'europe', videoIds: ['e2gC37ILQmk'] },
+  { id: 'istanbul', city: 'Istanbul', country: 'Turkey', region: 'europe', videoIds: ['mrSFjdir0cM', 'fKgK_p9ruYM'] },
+  { id: 'st-petersburg', city: 'St. Petersburg', country: 'Russia', region: 'europe', videoIds: ['CjtIYbmVfck'] },
+  { id: 'london', city: 'London', country: 'UK', region: 'europe', videoIds: ['zMCea32gpmg', 'JBfaZmbobr8'] },
+  { id: 'paris', city: 'Paris', country: 'France', region: 'europe', videoIds: ['QI-PPEW2Bgc'] },
+  { id: 'rotterdam', city: 'Port of Rotterdam', country: 'Netherlands', region: 'europe', videoIds: ['M09NaBVPjAI'] },
+  { id: 'venice', city: 'Venice', country: 'Italy', region: 'europe', videoIds: ['nviU2HYj-Jc', 'gzgrofStPJ0'] },
+  { id: 'washington', city: 'Washington DC', country: 'USA', region: 'americas', videoIds: ['mG2gAWY_Guw', '5p_KGD4fJZs'] },
+  { id: 'new-york', city: 'New York', country: 'USA', region: 'americas', videoIds: ['ZxCeWQ3Lcig', 'KHy_n-EMWY8'] },
+  { id: 'los-angeles', city: 'Los Angeles', country: 'USA', region: 'americas', videoIds: ['EO_1LWqsCNE'] },
+  { id: 'miami', city: 'Miami', country: 'USA', region: 'americas', videoIds: ['cmkAbDUEoyA', 'S6-nUA639zE'] },
+  { id: 'taipei', city: 'Taipei', country: 'Taiwan', region: 'asia', videoIds: ['z_fY1pj1VBw', 'pmM2CeSAx0I'] },
+  { id: 'shanghai', city: 'Shanghai', country: 'China', region: 'asia', videoIds: ['8614vtUD79E'] },
+  { id: 'tokyo', city: 'Tokyo', country: 'Japan', region: 'asia', videoIds: ['_k-5U7IeK8g'] },
+  { id: 'seoul', city: 'Seoul', country: 'South Korea', region: 'asia', videoIds: ['5gVrWGRZo9s', 'vk5BHoDxXf0'] },
+  { id: 'sydney', city: 'Sydney', country: 'Australia', region: 'asia', videoIds: ['5uZa3-RMFos', 'VoKDW0yS8WY'] },
+  { id: 'iss-earth', city: 'ISS Earth View', country: 'Space', region: 'space', videoIds: ['-7rurBIgjgw', '1NnJYU17ulc'] },
+  { id: 'sen', city: 'Sen 4K Earth', country: 'Space', region: 'space', videoIds: ['fO9e9jnhYK8'] },
 ];
 
 const MAX_GRID_CELLS = 4;
@@ -87,6 +79,8 @@ function saveWebcamPrefs(prefs: WebcamPrefs): void {
 }
 
 interface WebcamIframeTracker {
+  /** Index into feed.videoIds. */
+  attempt: number;
   feed: WebcamFeed;
   container: HTMLElement;
   timeout: ReturnType<typeof setTimeout> | null;
@@ -114,7 +108,7 @@ export class LiveWebcamsPanel extends Panel {
   // UI
   private fullscreenBtn: HTMLButtonElement | null = null;
   private isFullscreen = false;
-  private readonly forceSingleView = !isDesktopRuntime() && isMobileDevice();
+  private readonly forceSingleView = isMobileDevice();
   private readonly EMBED_READY_TIMEOUT_MS = 15000;
   private boundEmbedMessageHandler: (e: MessageEvent) => void;
 
@@ -280,28 +274,19 @@ export class LiveWebcamsPanel extends Panel {
 
   private buildEmbedUrl(videoId: string): string {
     const quality = getStreamQuality();
-    if (isDesktopRuntime()) {
-      // Use local sidecar embed — YouTube rejects tauri:// parent origin with error 153.
-      // The sidecar serves the embed from http://127.0.0.1:PORT which YouTube accepts.
-      const params = new URLSearchParams({ videoId, autoplay: '1', mute: '1' });
-      if (quality !== 'auto') params.set('vq', quality);
-      return `http://localhost:${getLocalApiPort()}/api/youtube-embed?${params.toString()}`;
-    }
     const vq = quality !== 'auto' ? `&vq=${quality}` : '';
     return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&origin=${window.location.origin}${vq}`;
   }
 
-  private createIframe(feed: WebcamFeed): HTMLIFrameElement {
+  private createIframe(feed: WebcamFeed, attempt = 0): HTMLIFrameElement {
     const iframe = document.createElement('iframe');
     iframe.className = 'webcam-iframe';
-    iframe.src = this.buildEmbedUrl(feed.fallbackVideoId);
+    iframe.src = this.buildEmbedUrl(feed.videoIds[attempt] ?? feed.videoIds[0]!);
     iframe.title = `${feed.city} live webcam`;
     iframe.allow = 'autoplay; encrypted-media; picture-in-picture; storage-access';
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    if (!isDesktopRuntime()) {
-      iframe.allowFullscreen = true;
-      iframe.setAttribute('loading', 'lazy');
-    }
+    iframe.allowFullscreen = true;
+    iframe.setAttribute('loading', 'lazy');
     return iframe;
   }
 
@@ -336,8 +321,9 @@ export class LiveWebcamsPanel extends Panel {
     tracker.container.querySelector('.webcam-embed-fallback')?.remove();
   }
 
-  private trackIframe(iframe: HTMLIFrameElement, feed: WebcamFeed, container: HTMLElement): void {
+  private trackIframe(iframe: HTMLIFrameElement, feed: WebcamFeed, container: HTMLElement, attempt = 0): void {
     const tracker: WebcamIframeTracker = {
+      attempt,
       feed,
       container,
       timeout: null,
@@ -345,15 +331,24 @@ export class LiveWebcamsPanel extends Panel {
     };
     this.iframeTrackers.set(iframe, tracker);
 
-    // YouTube embeds post yt-ready/yt-state (desktop sidecar) or native YT API events (web with enablejsapi=1).
-    // If nothing arrives within the timeout, assume blocked/stuck.
-    // Fallback: iframe load event cancels the timeout — Firefox privacy restrictions
-    // can block YouTube JS API postMessage while the video plays fine.
-    iframe.addEventListener('load', () => this.markIframeReady(iframe), { once: true });
+    // The player reports errors only to a page that says it is listening. Firefox
+    // may block those messages while the video plays, so a load counts as ready.
+    iframe.addEventListener('load', () => {
+      this.markIframeReady(iframe);
+      iframe.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: feed.id }), 'https://www.youtube.com');
+    }, { once: true });
     tracker.timeout = setTimeout(() => this.markIframeBlocked(iframe), this.EMBED_READY_TIMEOUT_MS);
   }
 
-  private retryIframe(oldIframe: HTMLIFrameElement): void {
+  /** An ended or removed stream: go to the camera's next id, or say it is off air. */
+  private handleStreamError(iframe: HTMLIFrameElement): void {
+    const tracker = this.iframeTrackers.get(iframe);
+    if (!tracker) return;
+    if (tracker.attempt + 1 < tracker.feed.videoIds.length) this.retryIframe(iframe, tracker.attempt + 1);
+    else this.markIframeBlocked(iframe);
+  }
+
+  private retryIframe(oldIframe: HTMLIFrameElement, attempt = 0): void {
     const tracker = this.iframeTrackers.get(oldIframe);
     if (!tracker) return;
 
@@ -361,7 +356,7 @@ export class LiveWebcamsPanel extends Panel {
       this.clearIframeTimeout(oldIframe);
       return;
     }
-    const freshIframe = this.createIframe(tracker.feed);
+    const freshIframe = this.createIframe(tracker.feed, attempt);
     try {
       oldIframe.replaceWith(freshIframe);
     } catch {
@@ -375,7 +370,7 @@ export class LiveWebcamsPanel extends Panel {
       const idx = this.iframes.indexOf(oldIframe);
       if (idx >= 0) this.iframes[idx] = freshIframe;
       else this.iframes.push(freshIframe);
-      this.trackIframe(freshIframe, tracker.feed, tracker.container);
+      this.trackIframe(freshIframe, tracker.feed, tracker.container, attempt);
       return;
     }
     oldIframe.src = 'about:blank';
@@ -385,7 +380,7 @@ export class LiveWebcamsPanel extends Panel {
 
     this.clearIframeTimeout(oldIframe);
     this.iframeTrackers.delete(oldIframe);
-    this.trackIframe(freshIframe, tracker.feed, tracker.container);
+    this.trackIframe(freshIframe, tracker.feed, tracker.container, attempt);
     tracker.container.querySelector('.webcam-embed-fallback')?.remove();
   }
 
@@ -413,7 +408,7 @@ export class LiveWebcamsPanel extends Panel {
 
     const openBtn = document.createElement('a');
     openBtn.className = 'offline-retry webcam-embed-open';
-    openBtn.href = `https://www.youtube.com/watch?v=${encodeURIComponent(feed.fallbackVideoId)}`;
+    openBtn.href = `https://www.youtube.com/watch?v=${encodeURIComponent(feed.videoIds[0]!)}`;
     openBtn.target = '_blank';
     openBtn.rel = 'noopener noreferrer';
     openBtn.textContent = t('components.liveNews.openOnYouTube') || 'Open on YouTube';
@@ -428,39 +423,13 @@ export class LiveWebcamsPanel extends Panel {
     const iframe = this.findIframeBySource(e.source);
     if (!iframe) return;
 
-    // Desktop sidecar posts { type: 'yt-ready' | 'yt-state' | 'yt-error' }
-    const msg = e.data as { type?: string; state?: number; code?: number; event?: string; info?: unknown } | string | null;
-
-    // YouTube native API (web) posts JSON strings: '{"event":"onReady",...}'
-    if (typeof msg === 'string') {
-      if (msg[0] !== '{') return;
-      try {
-        const parsed = JSON.parse(msg) as { event?: string; info?: { playerState?: number } };
-        if (parsed.event === 'onReady' || parsed.event === 'initialDelivery') {
-          this.markIframeReady(iframe);
-        } else if (parsed.event === 'infoDelivery' && parsed.info?.playerState === 1) {
-          this.markIframeReady(iframe);
-        }
-      } catch { /* not YouTube JSON — ignore */ }
-      return;
-    }
-
-    if (!msg || typeof msg !== 'object') return;
-
-    // Desktop sidecar format
-    if (msg.type === 'yt-ready') {
-      this.markIframeReady(iframe);
-      return;
-    }
-
-    if (msg.type === 'yt-state' && (msg.state === 1 || msg.state === 3)) {
-      this.markIframeReady(iframe);
-      return;
-    }
-
-    if (msg.type === 'yt-error') {
-      this.markIframeBlocked(iframe);
-    }
+    // The YouTube player posts JSON strings: '{"event":"onReady",...}'
+    if (typeof e.data !== 'string' || e.data[0] !== '{') return;
+    try {
+      const { event } = JSON.parse(e.data) as { event?: string };
+      if (event === 'onError') this.handleStreamError(iframe);
+      else if (event === 'onReady') this.markIframeReady(iframe);
+    } catch { /* not a player message */ }
   }
 
   private render(): void {
@@ -492,9 +461,8 @@ export class LiveWebcamsPanel extends Panel {
     grid.className = 'webcam-grid';
 
     const feeds = this.gridFeeds;
-    const desktop = isDesktopRuntime();
 
-    feeds.forEach((feed, i) => {
+    feeds.forEach((feed) => {
       const cell = document.createElement('div');
       cell.className = 'webcam-cell';
 
@@ -502,41 +470,16 @@ export class LiveWebcamsPanel extends Panel {
       label.className = 'webcam-cell-label';
       label.innerHTML = `<span class="webcam-live-dot"></span><span class="webcam-city">${escapeHtml(feed.city.toUpperCase())}</span>`;
 
-      if (desktop) {
-        // On desktop, clicks pass through label (pointer-events:none in CSS)
-        // to YouTube iframe so users click play directly. Add expand button.
-        const expandBtn = document.createElement('button');
-        expandBtn.className = 'webcam-expand-btn';
-        expandBtn.title = t('webcams.expand') || 'Expand';
-        expandBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
-        expandBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          trackWebcamSelected(feed.id, feed.city, 'grid');
-          this.activeFeed = feed;
-          this.setViewMode('single');
-        });
-        label.appendChild(expandBtn);
-      } else {
-        cell.addEventListener('click', () => {
-          trackWebcamSelected(feed.id, feed.city, 'grid');
-          this.activeFeed = feed;
-          this.setViewMode('single');
-        });
-      }
+      cell.addEventListener('click', () => {
+        trackWebcamSelected(feed.id, feed.city, 'grid');
+        this.activeFeed = feed;
+        this.setViewMode('single');
+      });
 
       cell.appendChild(label);
       grid.appendChild(cell);
 
-      if (desktop && i > 0) {
-        // Stagger iframe creation on desktop — WKWebView throttles concurrent autoplay.
-        setTimeout(() => {
-          if (!this.isVisible || this.isIdle) return;
-          const iframe = this.createIframe(feed);
-          cell.insertBefore(iframe, label);
-          this.iframes.push(iframe);
-          this.trackIframe(iframe, feed, cell);
-        }, i * 800);
-      } else {
+      {
         const iframe = this.createIframe(feed);
         cell.insertBefore(iframe, label);
         this.iframes.push(iframe);

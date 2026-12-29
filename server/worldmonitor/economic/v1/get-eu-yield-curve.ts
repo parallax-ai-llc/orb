@@ -10,7 +10,7 @@ import type {
   EuYieldCurveData,
 } from '../../../../src/generated/server/worldmonitor/economic/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const CACHE_KEY = 'economic:yield-curve-eu:v1';
 
@@ -19,7 +19,7 @@ export async function getEuYieldCurve(
   _req: GetEuYieldCurveRequest,
 ): Promise<GetEuYieldCurveResponse> {
   try {
-    const cached = await getCachedJson(CACHE_KEY, true);
+    const cached = await getCachedJson(CACHE_KEY);
     if (!cached) return { unavailable: true };
 
     const data = cached as EuYieldCurveData & { rates?: Record<string, number> };

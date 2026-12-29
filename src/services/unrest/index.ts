@@ -39,7 +39,6 @@ function mapEventType(t: string): ProtestEventType {
 
 function mapSourceType(s: string): ProtestSource {
   switch (s) {
-    case 'UNREST_SOURCE_TYPE_ACLED': return 'acled';
     case 'UNREST_SOURCE_TYPE_GDELT': return 'gdelt';
     default: return 'rss';
   }
@@ -85,12 +84,7 @@ export interface ProtestData {
   events: SocialUnrestEvent[];
   byCountry: Map<string, SocialUnrestEvent[]>;
   highSeverityCount: number;
-  sources: { acled: number; gdelt: number };
 }
-
-// ---- ACLED Configuration Heuristic ----
-
-let acledConfigured: boolean | null = null;
 
 // ---- Main Fetch Function ----
 
@@ -110,11 +104,7 @@ export async function fetchProtestEvents(): Promise<ProtestData> {
       existing.push(event);
       byCountry.set(event.country, existing);
     }
-    const acledCount = events.filter(e => e.sourceType === 'acled').length;
-    const gdeltCount = events.filter(e => e.sourceType === 'gdelt').length;
-    if (acledCount > 0) acledConfigured = true;
-    else if (gdeltCount > 0) acledConfigured = false;
-    return { events, byCountry, highSeverityCount: events.filter(e => e.severity === 'high').length, sources: { acled: acledCount, gdelt: gdeltCount } };
+    return { events, byCountry, highSeverityCount: events.filter(e => e.severity === 'high').length };
   }
 
   const resp = await unrestBreaker.execute(async () => {
@@ -142,33 +132,10 @@ export async function fetchProtestEvents(): Promise<ProtestData> {
     byCountry.set(event.country, existing);
   }
 
-  // Count by source
-  const acledCount = events.filter(e => e.sourceType === 'acled').length;
-  const gdeltCount = events.filter(e => e.sourceType === 'gdelt').length;
-
-  // Update acledConfigured heuristic based on response
-  if (events.length > 0) {
-    if (acledCount > 0) {
-      acledConfigured = true;
-    } else if (gdeltCount > 0 && acledCount === 0) {
-      acledConfigured = false;
-    }
-  }
-  // If completely empty response, leave acledConfigured as null
-
   return {
     events,
     byCountry,
     highSeverityCount: events.filter(e => e.severity === 'high').length,
-    sources: {
-      acled: acledCount,
-      gdelt: gdeltCount,
-    },
   };
 }
 
-// ---- Status Function ----
-
-export function getProtestStatus(): { acledConfigured: boolean | null; gdeltAvailable: boolean } {
-  return { acledConfigured, gdeltAvailable: true };
-}

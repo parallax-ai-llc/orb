@@ -5,7 +5,7 @@ import type {
   ServerContext,
 } from '../../../../src/generated/server/worldmonitor/radiation/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const REDIS_CACHE_KEY = 'radiation:observations:v1';
 const DEFAULT_MAX_ITEMS = 18;
@@ -44,7 +44,7 @@ export const listRadiationObservations: RadiationServiceHandler['listRadiationOb
 ): Promise<ListRadiationObservationsResponse> => {
   const maxItems = clampMaxItems(req.maxItems);
   try {
-    const data = await getCachedJson(REDIS_CACHE_KEY, true) as ListRadiationObservationsResponse | null;
+    const data = await getCachedJson(REDIS_CACHE_KEY) as ListRadiationObservationsResponse | null;
     if (!data?.observations?.length) return emptyResponse();
     return {
       ...data,

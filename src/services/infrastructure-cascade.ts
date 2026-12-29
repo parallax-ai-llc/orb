@@ -5,8 +5,6 @@ import type {
   CascadeAffectedNode,
   CascadeCountryImpact,
   CascadeImpactLevel,
-  UnderseaCable,
-  Pipeline,
   Port,
 } from '@/types';
 import { UNDERSEA_CABLES, STRATEGIC_WATERWAYS } from '@/config/geo';
@@ -637,18 +635,6 @@ function findRedundancies(sourceId: string): CascadeResult['redundancies'] {
   }
 
   return alternatives.slice(0, 5);
-}
-
-export function getCableById(id: string): UnderseaCable | undefined {
-  return UNDERSEA_CABLES.find(c => c.id === id);
-}
-
-export function getPipelineById(id: string): Pipeline | undefined {
-  return PIPELINES.find(p => p.id === id);
-}
-
-export function getPortById(id: string): Port | undefined {
-  return PORTS.find((p: Port) => p.id === id);
 }
 
 export function getGraphStats(): { nodes: number; edges: number; cables: number; pipelines: number; ports: number; chokepoints: number; countries: number } {

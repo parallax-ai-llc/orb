@@ -1,5 +1,5 @@
 export type { PortType, Port } from '@/types';
-import type { Port, PortType } from '@/types';
+import type { Port } from '@/types';
 
 export const PORTS: Port[] = [
   // Top Container Ports
@@ -74,11 +74,3 @@ export const PORTS: Port[] = [
   { id: 'chennai', name: 'Port of Chennai', lat: 13.10, lon: 80.29, country: 'India', type: 'container', note: "India's 2nd largest. Auto industry. Bay of Bengal." },
   { id: 'mundra', name: 'Mundra Port', lat: 22.73, lon: 69.72, country: 'India', type: 'mixed', note: "India's largest private port. Adani Group." },
 ];
-
-export function getPortsByType(type: PortType): Port[] {
-  return PORTS.filter(p => p.type === type);
-}
-
-export function getTopContainerPorts(limit = 20): Port[] {
-  return PORTS.filter(p => p.rank != null).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999)).slice(0, limit);
-}

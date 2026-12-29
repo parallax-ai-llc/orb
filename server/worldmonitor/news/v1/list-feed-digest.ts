@@ -6,32 +6,17 @@ import type {
   NewsItem as ProtoNewsItem,
   ThreatLevel as ProtoThreatLevel,
   StoryMeta as ProtoStoryMeta,
-  StoryPhase as ProtoStoryPhase,
 } from '../../../../src/generated/server/worldmonitor/news/v1/service_server';
-import { cachedFetchJson, getCachedJson, setCachedJson, getCachedJsonBatch, runRedisPipeline } from '../../../_shared/redis';
+import { cachedFetchJson, getCachedJson, setCachedJson } from '../../../_shared/cache';
 import { markNoCacheResponse } from '../../../_shared/response-headers';
 import { sha256Hex } from '../../../_shared/hash';
 import { CHROME_UA } from '../../../_shared/constants';
 import { VARIANT_FEEDS, INTEL_SOURCES, type ServerFeed } from './_feeds';
 import { classifyByKeyword, hasHistoricalMarker, type ThreatLevel } from './_classifier';
-import { classifyOpinion } from '../../../_shared/opinion-classifier.js';
-import { classifyFeelGood } from '../../../_shared/feelgood-classifier.js';
-import { buildClassifyCacheKey } from '../../intelligence/v1/_shared';
 import { getSourceTier } from '../../../_shared/source-tiers';
-import {
-  STORY_TRACK_KEY,
-  STORY_SOURCES_KEY,
-  STORY_PEAK_KEY,
-  DIGEST_ACCUMULATOR_KEY,
-  STORY_TTL,
-  STORY_TRACK_KEY_PREFIX,
-  DIGEST_ACCUMULATOR_TTL,
-} from '../../../_shared/cache-keys';
-import { getRelayBaseUrl, getRelayHeaders } from '../../../_shared/relay';
 
-const RSS_ACCEPT = 'application/rss+xml, application/xml, text/xml, */*';
 
-const VALID_VARIANTS = new Set(['full', 'tech', 'finance', 'happy', 'commodity']);
+const VALID_VARIANTS = new Set(['full', 'tech', 'finance', 'commodity', 'energy']);
 const fallbackDigestCache = new Map<string, { data: ListFeedDigestResponse; ts: number }>();
 const ITEMS_PER_FEED = 5;
 const MAX_ITEMS_PER_CATEGORY = 20;
@@ -98,28 +83,7 @@ const SEVERITY_SCORES: Record<ThreatLevel, number> = {
  * loss; logged on every cap-fire so operators can audit if any are real.
  * See R4 in the plan.
  */
-const LEVEL_RANK: Record<ThreatLevel, number> = {
-  info: 0,
-  low: 1,
-  medium: 2,
-  high: 3,
-  critical: 4,
-};
-const RANK_TO_LEVEL: ThreatLevel[] = ['info', 'low', 'medium', 'high', 'critical'];
 
-/**
- * Cap an LLM-classified level to at most +2 tiers above the keyword level.
- * Returns the original `llmLevel` when within the cap, otherwise the
- * level at rank `keywordRank + 2`. Falls back to the keyword level when
- * the LLM level is unrecognized (defensive).
- */
-function capLlmUpgrade(keywordLevel: ThreatLevel, llmLevel: string): ThreatLevel {
-  const keywordRank = LEVEL_RANK[keywordLevel];
-  const rawLlmRank = LEVEL_RANK[llmLevel as ThreatLevel];
-  if (rawLlmRank == null) return keywordLevel;
-  const cappedRank = Math.min(rawLlmRank, keywordRank + 2);
-  return RANK_TO_LEVEL[cappedRank] ?? keywordLevel;
-}
 
 /**
  * Importance score component weights (must sum to 1.0).
@@ -199,21 +163,6 @@ interface ParsedItem {
   // absent, too short, or indistinguishable from the headline. Grounding input
   // for brief / whyMatters / SummarizeArticle LLMs.
   description: string;
-  // Opinion / analysis classification (classifyOpinion over title + link +
-  // description). Persisted on the story:track:v1 row as `isOpinion` so the
-  // brief's read path (buildDigest) can exclude op-ed/column content — the
-  // brief is event-driven intelligence, a column is not an event. See
-  // docs/plans/2026-05-14-001-…-plan.md (F3). story:track rows feed more
-  // than the brief, so this STAMPS rather than drops — only buildDigest
-  // filters on it.
-  isOpinion: boolean;
-  // Feel-good / lifestyle classification (classifyFeelGood over title +
-  // link + description). Sibling stamp to isOpinion — same persistence,
-  // same buildDigest read-path filter. The brief is event-driven; a
-  // vintage-warplane veterans' reunion in a 9,800-person town is not an
-  // event. See docs/plans/2026-05-17-001-fix-feelgood-lifestyle-filter-plan.md
-  // (Veterans-warplanes anchor case, May 17 0802 brief).
-  isFeelGood: boolean;
 }
 
 const MAX_DESCRIPTION_LEN = 400;
@@ -403,86 +352,15 @@ async function fetchAndParseRss(
   variant: string,
   signal: AbortSignal,
 ): Promise<ParseResult> {
-  // v4 cache shape: identical struct to v3 but a new prefix invalidates
-  // every pre-fix entry on deploy. v3 entries cached pre-PR contain
-  // ParsedItems without the new isFeelGood field. If a cache hit
-  // returned one of those, buildStoryTrackHsetFields would write
-  // `'isFeelGood', undefined ? '1' : '0'` → '0' onto the story:track:v1
-  // row, and buildDigest's `stampMissing = typeof !== 'string' || length === 0`
-  // check would treat '0' as a genuine "not feel-good" verdict and
-  // skip the residue catch. Feel-good content could then silently slip
-  // through during the 1h healthy-cache rollout window. Bumping the
-  // prefix forces cold parseRssXml runs that stamp isFeelGood correctly.
-  //
-  // (Same class of cache-prefix bump as v2→v3, which this codebase
-  // already established as the correct cutover pattern for parsed-cache
-  // shape changes. The same bug exists latently in PR #3690's isOpinion
-  // path; a separate backport bumps the prefix once rather than for
-  // every sibling classifier — out of scope for this PR.)
-  const cacheKey = `rss:feed:v4:${variant}:${feed.url}`;
+  const cacheKey = `rss:feed:v5:${variant}:${feed.url}`;
 
   try {
-    // Read cache unconditionally — the v3 prefix guarantees pre-fix
-    // poisoning can't reach this read, so we don't need a parsedTotal
-    // bypass. Honoring cached zero-from-zero entries IS the throttle:
-    // setCachedJson below writes them with CACHE_TTL_EMPTY_S, so the next
-    // request within 5 minutes hits cache instead of upstream. This is
-    // what the PR description claimed and what review P1 flagged was
-    // missing.
+    // Empty results are cached too (CACHE_TTL_EMPTY_S), so a feed that is down is not asked on every request.
     const cached = (await getCachedJson(cacheKey)) as ParseResult | null;
     if (cached) return cached;
 
-    // Try direct fetch first
-    let text = await fetchRssText(feed.url, signal).catch(() => null);
-    let source: 'direct' | 'relay' | 'both-failed' = text ? 'direct' : 'both-failed';
-    let relayStatus: number | null = null;
-    let relayBodyShape: 'rss' | 'html-or-empty' | 'no-relay' | 'fetch-error' = 'no-relay';
-
-    // Fallback: route through Railway relay (different IP, avoids Vercel blocks)
+    const text = await fetchRssText(feed.url, signal).catch(() => null);
     if (!text) {
-      const relayBase = getRelayBaseUrl();
-      if (relayBase) {
-        relayBodyShape = 'fetch-error';
-        const relayUrl = `${relayBase}/rss?url=${encodeURIComponent(feed.url)}`;
-        const { controller, cleanup } = createTimeoutLinkedController(signal);
-        try {
-          const resp = await fetch(relayUrl, {
-            headers: getRelayHeaders({ Accept: RSS_ACCEPT }),
-            signal: controller.signal,
-          });
-          relayStatus = resp.status;
-          if (resp.ok) {
-            const relayText = await resp.text();
-            // Relay can also return CF-challenge HTML if the relay's IP is
-            // challenged — apply the same sniff to keep the cache clean.
-            if (looksLikeRssXml(relayText)) {
-              text = relayText;
-              source = 'relay';
-              relayBodyShape = 'rss';
-            } else {
-              relayBodyShape = 'html-or-empty';
-            }
-          }
-        } catch { /* relay also failed */ } finally {
-          cleanup();
-        }
-      }
-    }
-
-    // Per-feed observability: surfaces which path won the fetch in Vercel
-    // function logs. Critical when panels show 0 items — without this
-    // breadcrumb you can't tell apart "direct blocked + relay env unset"
-    // from "direct blocked + relay 403/429" from "relay returned HTML".
-    // Filter logs by `[feed-fetch]` to triage. Volume: one line per cache
-    // miss per feed (capped by CACHE_TTL_EMPTY_S=300s + healthy=3600s).
-    if (source !== 'direct') {
-      const host = (() => { try { return new URL(feed.url).hostname; } catch { return 'invalid-url'; } })();
-      console.log(`[feed-fetch] variant=${variant} category=? host=${host} source=${source} relay_status=${relayStatus ?? 'n/a'} relay_shape=${relayBodyShape} feed=${feed.name}`);
-    }
-
-    if (!text) {
-      // Both direct and relay failed. Cache empty short so we retry sooner
-      // than the healthy-result TTL.
       const empty: ParseResult = { items: [], parsedTotal: 0, droppedUndated: 0 };
       await setCachedJson(cacheKey, empty, CACHE_TTL_EMPTY_S);
       return empty;
@@ -594,8 +472,6 @@ function parseRssXml(xml: string, feed: ServerFeed, variant: string): ParseResul
       entityCorroborationCount: 0,
       lang: feed.lang ?? 'en',
       description,
-      isOpinion: classifyOpinion({ title, link, description }),
-      isFeelGood: classifyFeelGood({ title, link, description }),
     });
   }
 
@@ -740,115 +616,6 @@ function decodeXmlEntities(s: string): string {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCharCode(parseInt(n, 16)));
 }
 
-async function enrichWithAiCache(items: ParsedItem[]): Promise<void> {
-  // Apply the LLM cache to BOTH 'keyword' and 'keyword-historical-downgrade'
-  // sources. The historical-downgrade path forced an info level based on a
-  // headline-shape heuristic; the LLM cache (when warmed) is a stronger
-  // signal and should be allowed to either confirm or override.
-  const candidates = items.filter(
-    i => i.classSource === 'keyword' || i.classSource === 'keyword-historical-downgrade',
-  );
-  if (candidates.length === 0) return;
-
-  // Use the canonical buildClassifyCacheKey from intelligence/v1/_shared
-  // so the cache prefix (currently classify:sebuf:v5:) lives in exactly
-  // one place — bumping it again only requires touching _shared.ts and
-  // the relay's independent .cjs helper. See U4 of the plan.
-  const keyMap = new Map<string, ParsedItem[]>();
-  for (const item of candidates) {
-    const key = await buildClassifyCacheKey(item.title);
-    const existing = keyMap.get(key) ?? [];
-    existing.push(item);
-    keyMap.set(key, existing);
-  }
-
-  const keys = [...keyMap.keys()];
-  const cached = await getCachedJsonBatch(keys);
-
-  for (const [key, relatedItems] of keyMap) {
-    const hit = cached.get(key) as { level?: string; category?: string } | undefined;
-    if (!hit || hit.level === '_skip' || !hit.level || !hit.category) continue;
-
-    for (const item of relatedItems) {
-      // L3 defense-in-depth runs FIRST, BEFORE capLlmUpgrade. If the
-      // title carries a historical-retrospective marker, force info
-      // regardless of what the LLM cache claimed — retrospective content
-      // should never ship at any non-info level.
-      //
-      // Why before the cap (P1 fix on PR #3429 round 3): when keyword=info
-      // and hit=critical, capLlmUpgrade returns medium (info+2=medium).
-      // A post-cap check on `cappedLevel === 'critical' || === 'high'`
-      // would miss this — `medium` doesn't match — so the brief 2026-04-
-      // 26-1302 Chernobyl-style title would have shipped at MEDIUM (which
-      // still passes 'all' sensitivity briefs). Running the marker check
-      // on the original hit and forcing info — not on cappedLevel — closes
-      // that gap.
-      //
-      // Why force info unconditionally (not just critical/high): retro-
-      // spective markers should suppress the LLM verdict at every non-info
-      // level, including medium and low. A medium-level retrospective would
-      // still ship in 'all'-sensitivity briefs; the goal of this guard is
-      // "retrospective content NEVER ships, regardless of LLM verdict."
-      if (hasHistoricalMarker(item.title)) {
-        console.warn(
-          `[classify] LLM hit forced to info by historical marker: ` +
-            `keyword=${item.level} llm=${hit.level} title="${item.title.slice(0, 60)}"`,
-        );
-        item.level = 'info';
-        item.category = hit.category;
-        item.confidence = 0.9;
-        item.classSource = 'llm';
-        item.isAlert = false;
-        continue;
-      }
-
-      // Skip the LLM cache for high-confidence keyword=critical matches
-      // (confidence 0.9). Without this skip, capLlmUpgrade is a Math.min
-      // — a stale or wrong LLM cache entry saying 'info' would silently
-      // demote a genuine current critical event to info via min(critical,
-      // info) = info, with no remaining safeguard.
-      //
-      // The retrospective case the prior PR #3424 wanted to handle here
-      // is already handled UPSTREAM: a keyword=critical title with a
-      // historical marker becomes classSource='keyword-historical-
-      // downgrade' (confidence 0.85, level=info) inside classifyByKeyword
-      // BEFORE reaching this function, so the L3 marker check above
-      // catches it via the historical-downgrade source. Items reaching
-      // here at confidence 0.9 are by construction items where the
-      // keyword classifier saw a critical match AND saw no marker —
-      // the safer default for those is to trust the keyword verdict.
-      //
-      // The L3 marker check above intentionally runs BEFORE this skip so
-      // that keyword=info (confidence 0.3, no-match) titles with a
-      // marker — the brief 2026-04-26-1302 "Science history: melts
-      // down…" shape — still get forced to info via the cache hit.
-      // Belt-and-suspenders for substring-keyword-miss contamination.
-      //
-      // P1 fix on PR #3429 round 4 (Greptile review on commit 96d3c12d7).
-      if (0.9 <= item.confidence) continue;
-
-      //
-      // Cap the LLM upgrade at +2 tiers above the keyword classification
-      // so a poisoned cache entry (e.g., "About Section 508" → high) can't
-      // promote an info-keyword item past medium (info+2=medium). Legitimate
-      // medium→critical upgrades (medium+2=critical) remain reachable.
-      // capLlmUpgrade is a Math.min so downgrades pass through freely.
-      // See LEVEL_RANK doc + R4 for the full per-keyword cap table.
-      const cappedLevel = capLlmUpgrade(item.level, hit.level);
-      if (cappedLevel !== hit.level) {
-        console.warn(
-          `[classify] LLM upgrade capped: keyword=${item.level} ` +
-            `llm=${hit.level} applied=${cappedLevel} title="${item.title.slice(0, 60)}"`,
-        );
-      }
-      item.level = cappedLevel;
-      item.category = hit.category;
-      item.confidence = 0.9;
-      item.classSource = 'llm';
-      item.isAlert = cappedLevel === 'critical' || cappedLevel === 'high';
-    }
-  }
-}
 
 // ── Story persistence tracking ────────────────────────────────────────────────
 
@@ -934,53 +701,6 @@ function computeEntityCorroborationCounts(
   return new Map([...signals].map(([hash, signal]) => [hash, signal.sourceCount]));
 }
 
-interface StoryTrack {
-  firstSeen: number;
-  lastSeen: number;
-  mentionCount: number;
-  sourceCount: number;
-  currentScore: number;
-  peakScore: number;
-}
-
-function derivePhase(track: StoryTrack): ProtoStoryPhase {
-  const ageMs = Date.now() - track.firstSeen;
-  if (track.mentionCount <= 1) return 'STORY_PHASE_BREAKING';
-  if (track.mentionCount <= 5 && ageMs < 2 * 60 * 60 * 1000) return 'STORY_PHASE_DEVELOPING';
-  // FADING requires real scores from E1. Until E1 ships, currentScore and
-  // peakScore are both 0 (HSETNX placeholders), so this branch is intentionally
-  // inactive — stories fall through to SUSTAINED rather than incorrectly FADING.
-  if (track.currentScore > 0 && track.peakScore > 0 && track.currentScore < track.peakScore * 0.5) return 'STORY_PHASE_FADING';
-  return 'STORY_PHASE_SUSTAINED';
-}
-
-/**
- * Batch-read existing story:track hashes from Redis for a list of title hashes.
- * Returns a Map<titleHash, StoryTrack>. Missing entries are absent from the map.
- */
-async function readStoryTracks(titleHashes: string[]): Promise<Map<string, StoryTrack>> {
-  if (titleHashes.length === 0) return new Map();
-  const fields = ['firstSeen', 'lastSeen', 'mentionCount', 'sourceCount', 'currentScore', 'peakScore'];
-  const commands = titleHashes.map(h => [
-    'HMGET', `${STORY_TRACK_KEY_PREFIX}${h}`, ...fields,
-  ]);
-  const results = await runRedisPipeline(commands, true);
-  const map = new Map<string, StoryTrack>();
-  for (let i = 0; i < titleHashes.length; i++) {
-    const vals = results[i]?.result as string[] | null;
-    if (!vals || !vals[0]) continue; // firstSeen missing → new story
-    map.set(titleHashes[i]!, {
-      firstSeen:    Number(vals[0]),
-      lastSeen:     Number(vals[1] ?? 0),
-      mentionCount: Number(vals[2] ?? 0),
-      sourceCount:  Number(vals[3] ?? 0),
-      currentScore: Number(vals[4] ?? 0),
-      peakScore:    Number(vals[5] ?? 0),
-    });
-  }
-  return map;
-}
-
 function toProtoItem(item: ParsedItem, storyMeta?: ProtoStoryMeta): ProtoNewsItem {
   return {
     source: item.source,
@@ -1043,122 +763,8 @@ export async function listFeedDigest(
   }
 }
 
-const STORY_BATCH_SIZE = 80; // keeps each pipeline call well under Upstash's 1000-command cap
 
-/**
- * Build the HSET field list for a story:track:v1 row.
- *
- * Description is written UNCONDITIONALLY (empty string when the current
- * mention has no body). Rationale: story:track rows are collapsed by
- * normalized-title hash, so multiple wire reports of the same event share a
- * row. If we only wrote description when non-empty, an earlier mention's
- * body would persist on subsequent body-less mentions for up to STORY_TTL
- * (7 days), and consumers would unknowingly ground LLMs on "some mention's
- * body" rather than "this mention's body" — violating the grounding
- * contract advertised to brief / whyMatters / SummarizeArticle. Writing
- * empty is the authoritative signal that the current mention has no body;
- * consumers then fall back to the cleaned headline (R6) honestly, and the
- * next mention with a body re-populates the field naturally.
- */
-function buildStoryTrackHsetFields(
-  item: ParsedItem,
-  nowStr: string,
-  score: number,
-): Array<string | number> {
-  return [
-    'lastSeen', nowStr,
-    'currentScore', score,
-    'title', item.title,
-    'link', item.link,
-    'severity', item.level,
-    'lang', item.lang,
-    'description', item.description ?? '',
-    // Source publishedAt (the article's actual publication time as parsed
-    // from the RSS pubDate or Dublin Core fallback). Persisted so READ-time
-    // consumers — buildDigest's freshness floor and the U6 audit's
-    // age-mode — can drop residual stale entries that pre-date an
-    // ingest-side gate tightening. See:
-    //   skill: ingest-gate-tightening-leaves-residue-in-read-path.
-    // Defensive cast: write '' when publishedAt isn't a finite number so
-    // the field never holds the literal "undefined"/"NaN" string. Read-side
-    // parseInt('') yields NaN → falls through the missing-field branch
-    // (treats as legacy row) instead of being mis-classified as a stale
-    // row with a bogus timestamp.
-    'publishedAt', Number.isFinite(item.publishedAt) ? String(item.publishedAt) : '',
-    // Entity-level cross-title corroboration count. Distinct from exact
-    // normalized-title sourceCount: this captures related flashpoint +
-    // diplomacy reports that do not collapse into the same story hash.
-    // The digest composer uses it as a narrow lead/card coherence signal.
-    'entityCorroborationCount', Number.isFinite(item.entityCorroborationCount)
-      ? String(item.entityCorroborationCount)
-      : '0',
-    // Opinion/analysis flag (classifyOpinion). '1' = op-ed/column,
-    // '0' = hard news. buildDigest's read-path filter excludes '1' rows
-    // from the brief pool. Written unconditionally for the same
-    // shared-row reason as `description` above: story:track rows are
-    // collapsed by normalised-title hash, so a stale '1' from an earlier
-    // mention must be overwritten by the current mention's verdict.
-    // Pre-stamp rows (ingested before this shipped) have no field at
-    // all; buildDigest re-classifies those from title/link/description.
-    'isOpinion', item.isOpinion ? '1' : '0',
-    // Feel-good / lifestyle flag (classifyFeelGood). Sibling to
-    // isOpinion — same write semantics, same buildDigest read-path
-    // exclusion. Pre-stamp rows are re-classified by buildDigest from
-    // title/link/description (residue catch).
-    'isFeelGood', item.isFeelGood ? '1' : '0',
-    // Event category (classifyByKeyword EventCategory enum, possibly
-    // overridden by enrichWithAiCache). Persisted so the brief's
-    // threads card + magazine story-page + public-thread fallback
-    // can display a meaningful per-story tag instead of defaulting
-    // to 'General' for every story. Defensive empty-string write on
-    // missing/non-string: shared/brief-filter.js:384's
-    // `asTrimmedString(raw.category) || 'General'` fallback converts
-    // empty back to 'General' for graceful degradation. See plan
-    // docs/plans/2026-05-17-002-fix-persist-story-track-category-plan.md.
-    'category', typeof item.category === 'string' ? item.category : '',
-  ];
-}
 
-async function writeStoryTracking(items: ParsedItem[], variant: string, lang: string, hashes: string[]): Promise<void> {
-  if (items.length === 0) return;
-  const now = Date.now();
-  const accKey = DIGEST_ACCUMULATOR_KEY(variant, lang);
-
-  for (let batchStart = 0; batchStart < items.length; batchStart += STORY_BATCH_SIZE) {
-    const batch = items.slice(batchStart, batchStart + STORY_BATCH_SIZE);
-    const commands: Array<Array<string | number>> = [];
-
-    for (let i = 0; i < batch.length; i++) {
-      const item = batch[i]!;
-      const hash = hashes[batchStart + i]!;
-      const trackKey = STORY_TRACK_KEY(hash);
-      const sourcesKey = STORY_SOURCES_KEY(hash);
-      const peakKey = STORY_PEAK_KEY(hash);
-      const score = item.importanceScore;
-      const nowStr = String(now);
-      const ttl = STORY_TTL;
-
-      const hsetFields = buildStoryTrackHsetFields(item, nowStr, score);
-
-      commands.push(
-        ['HINCRBY', trackKey, 'mentionCount', '1'],
-        ['HSET', trackKey, ...hsetFields],
-        ['HSETNX', trackKey, 'firstSeen', nowStr],
-        ['ZADD', peakKey, 'GT', score, 'peak'],
-        ['SADD', sourcesKey, item.source],
-        ['EXPIRE', trackKey, ttl],
-        ['EXPIRE', sourcesKey, ttl],
-        ['EXPIRE', peakKey, ttl],
-        ['ZADD', accKey, nowStr, hash],
-      );
-    }
-
-    await runRedisPipeline(commands);
-  }
-
-  // Refresh accumulator TTL once per build — 48h, shorter than STORY_TTL since digest cron only needs ~24h lookback.
-  await runRedisPipeline([['EXPIRE', accKey, DIGEST_ACCUMULATOR_TTL]]);
-}
 
 async function buildDigest(variant: string, lang: string): Promise<ListFeedDigestResponse> {
   const feedsByCategory = VARIANT_FEEDS[variant] ?? {};
@@ -1268,11 +874,6 @@ async function buildDigest(variant: string, lang: string): Promise<ListFeedDiges
       item.corroborationCount = corroborationMap.get(item.titleHash!)?.size ?? 1;
     }
 
-    // Enrich ALL items with the AI classification cache BEFORE scoring so that
-    // importanceScore uses the final (post-LLM) threat level, and truncation
-    // discards items based on their true score.
-    await enrichWithAiCache(allItems);
-
     const entityCorroborationSignals = computeEntityCorroborationSignals(allItems);
     let diplomacySignalCount = 0;
     let entityCorroborationHitCount = 0;
@@ -1331,48 +932,17 @@ async function buildDigest(variant: string, lang: string): Promise<ListFeedDiges
       slicedByCategory.set(category, items.slice(0, MAX_ITEMS_PER_CATEGORY));
     }
 
-    const allSliced = [...slicedByCategory.values()].flat();
-    // titleHash was already set on each item during the corroboration pass above.
-    const titleHashes = allSliced.map(i => i.titleHash!);
-
     const now = Date.now();
-
-    // Read existing story tracking BEFORE writing so we know the previous cycle's
-    // mentionCount. We merge read state + this cycle's increment in memory to
-    // produce accurate, current StoryMeta without a second Redis round-trip.
-    const uniqueHashes = [...new Set(titleHashes)];
-    const storyTracks = await readStoryTracks(uniqueHashes).catch(() => new Map<string, StoryTrack>());
-
-    // Write story tracking. Errors never fail the digest build.
-    await writeStoryTracking(allSliced, variant, lang, titleHashes).catch((err: unknown) =>
-      console.warn('[digest] story tracking write failed:', err),
-    );
-
     for (const [category, sliced] of slicedByCategory) {
       categories[category] = {
         items: sliced.map((item) => {
-          const hash = item.titleHash!;
-          const sourceCount = corroborationMap.get(hash)?.size ?? 1;
-          const stale = storyTracks.get(hash);
-          // Merge stale state + this cycle's HINCRBY to get the current mentionCount.
-          // New stories (stale = undefined) start at mentionCount=1 this cycle.
-          const mentionCount = stale ? stale.mentionCount + 1 : 1;
-          const firstSeen = stale?.firstSeen ?? now;
-          const merged: StoryTrack = {
-            firstSeen,
-            lastSeen: now,
-            mentionCount,
+          const sourceCount = corroborationMap.get(item.titleHash!)?.size ?? 1;
+          return toProtoItem(item, {
+            firstSeen: item.publishedAt,
+            mentionCount: sourceCount,
             sourceCount,
-            currentScore: stale?.currentScore ?? 0,
-            peakScore: stale?.peakScore ?? 0,
-          };
-          const storyMeta: ProtoStoryMeta = {
-            firstSeen,
-            mentionCount,
-            sourceCount,
-            phase: derivePhase(merged),
-          };
-          return toProtoItem(item, storyMeta);
+            phase: now - item.publishedAt < 2 * 60 * 60 * 1000 ? 'STORY_PHASE_BREAKING' : 'STORY_PHASE_SUSTAINED',
+          });
         }),
       };
     }
@@ -1393,14 +963,12 @@ export const __testing__ = {
   extractDescription,
   extractRawTagBody,
   extractFirstDateTag,
-  buildStoryTrackHsetFields,
   computeImportanceScore,
   hasDiplomacyFlashpointSignal,
   promoteDiplomacySeverity,
   computeEntityCorroborationSignals,
   computeEntityCorroborationCounts,
   resolveMaxAgeMs,
-  capLlmUpgrade,
   MAX_DESCRIPTION_LEN,
   MIN_DESCRIPTION_LEN,
   FUTURE_DATE_TOLERANCE_MS,

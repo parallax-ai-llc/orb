@@ -40,45 +40,25 @@ const STALE_THRESHOLD = 2 * 60 * 60 * 1000;  // 2 hours
 const VERY_STALE_THRESHOLD = 6 * 60 * 60 * 1000; // 6 hours
 
 // Core sources needed for meaningful risk assessment
-// Note: ACLED is optional since GDELT provides protest data as fallback
 const CORE_SOURCES: DataSourceId[] = ['gdelt', 'rss'];
 
 const SOURCE_METADATA: Record<DataSourceId, { name: string; requiredForRisk: boolean; panelId?: string }> = {
-  acled: { name: 'Protests & Conflicts', requiredForRisk: false, panelId: 'protests' },
-  opensky: { name: 'Military Flights', requiredForRisk: false, panelId: 'military' },
-  wingbits: { name: 'Aircraft Enrichment', requiredForRisk: false, panelId: 'military' },
+  adsb: { name: 'Military Flights', requiredForRisk: false, panelId: 'military' },
   ais: { name: 'Vessel Tracking', requiredForRisk: false, panelId: 'shipping' },
   usgs: { name: 'Earthquakes', requiredForRisk: false, panelId: 'natural' },
   gdelt: { name: 'News Intelligence', requiredForRisk: true, panelId: 'intel' },
   gdelt_doc: { name: 'GDELT Doc Intelligence', requiredForRisk: false, panelId: 'protests' },
   rss: { name: 'Live News Feeds', requiredForRisk: true, panelId: 'live-news' },
-  polymarket: { name: 'Prediction Markets', requiredForRisk: false, panelId: 'polymarket' },
-  predictions: { name: 'Predictions Feed', requiredForRisk: false, panelId: 'polymarket' },
-  pizzint: { name: 'PizzINT Monitoring', requiredForRisk: false, panelId: 'intel' },
-  outages: { name: 'Internet Outages', requiredForRisk: false, panelId: 'outages' },
-  cyber_threats: { name: 'Cyber Threat IOCs', requiredForRisk: false, panelId: 'map' },
   weather: { name: 'Weather Alerts', requiredForRisk: false, panelId: 'weather' },
-  economic: { name: 'Economic Data (FRED)', requiredForRisk: false, panelId: 'economic' },
-  oil: { name: 'Oil Analytics (EIA)', requiredForRisk: false, panelId: 'economic' },
-  spending: { name: 'Gov Spending', requiredForRisk: false, panelId: 'economic' },
   firms: { name: 'FIRMS Satellite Fires', requiredForRisk: false, panelId: 'map' },
-  acled_conflict: { name: 'Armed Conflicts (ACLED)', requiredForRisk: false, panelId: 'protests' },
   ucdp: { name: 'Conflict Classification (UCDP)', requiredForRisk: false, panelId: 'protests' },
-  hapi: { name: 'Conflict Aggregates (HDX)', requiredForRisk: false, panelId: 'protests' },
   ucdp_events: { name: 'UCDP Conflict Events', requiredForRisk: false, panelId: 'ucdp-events' },
   unhcr: { name: 'UNHCR Displacement', requiredForRisk: false, panelId: 'displacement' },
   climate: { name: 'Climate Anomalies', requiredForRisk: false, panelId: 'climate' },
   worldpop: { name: 'Population Exposure', requiredForRisk: false, panelId: 'population-exposure' },
-  giving: { name: 'Global Giving Activity', requiredForRisk: false, panelId: 'giving' },
-  bis: { name: 'BIS Central Banks', requiredForRisk: false, panelId: 'economic' },
-  bls: { name: 'BLS Labor Market', requiredForRisk: false, panelId: 'economic' },
-  wto_trade: { name: 'WTO Trade Policy', requiredForRisk: false, panelId: 'trade-policy' },
-  supply_chain: { name: 'Supply Chain Intelligence', requiredForRisk: false, panelId: 'supply-chain' },
   security_advisories: { name: 'Security Advisories', requiredForRisk: false, panelId: 'security-advisories' },
   sanctions_pressure: { name: 'Sanctions Pressure', requiredForRisk: false, panelId: 'sanctions-pressure' },
   radiation: { name: 'Radiation Watch', requiredForRisk: false, panelId: 'radiation-watch' },
-  gpsjam: { name: 'GPS/GNSS Interference', requiredForRisk: false, panelId: 'map' },
-  treasury_revenue: { name: 'Treasury Customs Revenue', requiredForRisk: false, panelId: 'trade-policy' },
 };
 
 class DataFreshnessTracker {
@@ -307,80 +287,3 @@ export function getStatusIcon(status: FreshnessStatus): string {
 }
 
 // Intelligence gap messages - explains what analysts CAN'T see (Quick Win #1)
-const INTELLIGENCE_GAP_MESSAGES: Record<DataSourceId, string> = {
-  acled: 'Protest/conflict events may be missed—ACLED data unavailable',
-  opensky: 'Military aircraft positions unknown—flight tracking offline',
-  wingbits: 'Aircraft identification limited—enrichment service unavailable',
-  ais: 'Vessel positions outdated—possible dark shipping or AIS transponder-off activity undetected',
-  usgs: 'Recent earthquakes may not be shown—seismic data unavailable',
-  gdelt: 'News event velocity unknown—GDELT intelligence feed offline',
-  gdelt_doc: 'Protest intelligence degraded—GDELT Doc feed offline',
-  rss: 'Breaking news may be missed—RSS feeds not updating',
-  polymarket: 'Prediction market signals unavailable—early warning capability degraded',
-  predictions: 'Prediction feed unavailable—scenario signals may be stale',
-  pizzint: 'PizzINT monitor unavailable—location/tension tracking degraded',
-  outages: 'Internet disruptions may be unreported—outage monitoring offline',
-  cyber_threats: 'Cyber IOC map points unavailable—malicious infrastructure visibility reduced',
-  weather: 'Severe weather warnings may be missed—weather alerts unavailable',
-  economic: 'Economic indicators stale—Fed/Treasury data not updating',
-  oil: 'Oil market analytics unavailable—EIA data not updating',
-  spending: 'Government spending data unavailable',
-  firms: 'Satellite fire detection unavailable—NASA FIRMS data not updating',
-  acled_conflict: 'Armed conflict events may be missed—ACLED conflict data unavailable',
-  ucdp: 'Conflict classification unavailable—UCDP data not loading',
-  hapi: 'Aggregated conflict data unavailable—HDX HAPI not responding',
-  ucdp_events: 'UCDP event-level conflict data unavailable',
-  unhcr: 'UNHCR displacement data unavailable—refugee flows unknown',
-  climate: 'Climate anomaly data unavailable—extreme weather patterns undetected',
-  worldpop: 'Population exposure data unavailable—affected population unknown',
-  giving: 'Global giving activity data unavailable',
-  bis: 'Central bank policy data may be stale—BIS feed unavailable',
-  bls: 'Labor market data unavailable—BLS feed not yet seeded',
-  wto_trade: 'Trade policy intelligence unavailable—WTO data not updating',
-  supply_chain: 'Supply chain disruption status unavailable—chokepoint monitoring offline',
-  security_advisories: 'Government travel advisory data unavailable—security alerts may be missed',
-  sanctions_pressure: 'Structured sanctions pressure unavailable\u2014OFAC designation visibility reduced',
-  radiation: 'Radiation monitoring degraded—EPA RadNet and Safecast observations unavailable',
-  gpsjam: 'GPS/GNSS interference data unavailable—jamming zones undetected',
-  treasury_revenue: 'US Treasury customs revenue data unavailable',
-};
-
-/**
- * Get intelligence gap warnings for stale or unavailable data sources.
- * These warnings help analysts understand what they CANNOT see.
- */
-export function getIntelligenceGaps(): { source: DataSourceId; message: string; severity: 'warning' | 'critical' }[] {
-  const gaps: { source: DataSourceId; message: string; severity: 'warning' | 'critical' }[] = [];
-
-  for (const source of dataFreshness.getAllSources()) {
-    if (source.status === 'no_data' || source.status === 'very_stale' || source.status === 'error') {
-      const message = INTELLIGENCE_GAP_MESSAGES[source.id] || `${source.name} data unavailable`;
-      const severity = source.requiredForRisk || source.status === 'error' ? 'critical' : 'warning';
-      gaps.push({ source: source.id, message, severity });
-    }
-  }
-
-  return gaps.sort((a, b) => {
-    // Critical first
-    if (a.severity !== b.severity) return a.severity === 'critical' ? -1 : 1;
-    return 0;
-  });
-}
-
-/**
- * Get a formatted intelligence gap summary for display.
- */
-export function getIntelligenceGapSummary(): string[] {
-  const gaps = getIntelligenceGaps();
-  return gaps.map(gap => {
-    const icon = gap.severity === 'critical' ? '⚠️ CRITICAL' : '⚡';
-    return `${icon}: ${gap.message}`;
-  });
-}
-
-/**
- * Check if there are any critical intelligence gaps.
- */
-export function hasCriticalGaps(): boolean {
-  return getIntelligenceGaps().some(gap => gap.severity === 'critical');
-}

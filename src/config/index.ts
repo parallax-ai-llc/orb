@@ -1,8 +1,8 @@
 // Configuration exports
 // For variant-specific builds, set VITE_VARIANT environment variable
-// VITE_VARIANT=tech → tech.worldmonitor.app (tech-focused)
-// VITE_VARIANT=full → worldmonitor.app (geopolitical)
-// VITE_VARIANT=finance → finance.worldmonitor.app (markets/trading)
+// VITE_VARIANT=tech → tech dashboard
+// VITE_VARIANT=full → geopolitical dashboard
+// VITE_VARIANT=finance → markets dashboard
 
 export { SITE_VARIANT } from './variant';
 
@@ -47,9 +47,6 @@ export {
   VARIANT_PANEL_OVERRIDES,
   getEffectivePanelConfig,
   isPanelInVariantDefaults,
-  isPanelEntitled,
-  FREE_MAX_PANELS,
-  FREE_MAX_SOURCES,
 } from './panels';
 
 // ============================================

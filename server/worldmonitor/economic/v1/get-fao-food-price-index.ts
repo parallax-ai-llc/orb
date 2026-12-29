@@ -9,7 +9,7 @@ import type {
   GetFaoFoodPriceIndexResponse,
 } from '../../../../src/generated/server/worldmonitor/economic/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'economic:fao-ffpi:v1';
 
@@ -26,7 +26,7 @@ export async function getFaoFoodPriceIndex(
   _req: GetFaoFoodPriceIndexRequest,
 ): Promise<GetFaoFoodPriceIndexResponse> {
   try {
-    const result = await getCachedJson(SEED_CACHE_KEY, true) as GetFaoFoodPriceIndexResponse | null;
+    const result = await getCachedJson(SEED_CACHE_KEY) as GetFaoFoodPriceIndexResponse | null;
     if (!result?.points?.length) return EMPTY;
     return result;
   } catch {

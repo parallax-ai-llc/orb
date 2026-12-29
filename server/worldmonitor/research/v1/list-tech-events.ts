@@ -18,13 +18,12 @@ import type {
   TechEvent,
   TechEventCoords,
 } from '../../../../src/generated/server/worldmonitor/research/v1/service_server';
-import { CITY_COORDS } from '../../../../api/data/city-coords';
+import { CITY_COORDS } from '../../../data/city-coords';
 import { CHROME_UA, clampInt } from '../../../_shared/constants';
-import { cachedFetchJson } from '../../../_shared/redis';
-import { getRelayBaseUrl, getRelayHeaders } from '../../../_shared/relay';
+import { cachedFetchJson } from '../../../_shared/cache';
 
-const REDIS_CACHE_KEY = 'research:tech-events:v1';
-const REDIS_CACHE_TTL = 21600; // 6 hr — weekly event data
+const EVENTS_CACHE_KEY = 'research:tech-events:v3';
+const EVENTS_CACHE_TTL = 21600; // 6 hr — weekly event data
 
 // ---------- Constants ----------
 
@@ -32,12 +31,7 @@ const ICS_URL = 'https://www.techmeme.com/newsy_events.ics';
 const DEV_EVENTS_RSS = 'https://dev.events/rss.xml';
 const FETCH_TIMEOUT_MS = 8000;
 
-// ---------- Relay helpers (Railway proxy for blocked sources) ----------
-
-const RSS_ACCEPT = 'application/rss+xml, application/xml, text/xml, text/calendar, */*';
-
-async function fetchTextWithRelay(url: string): Promise<string | null> {
-  // Try direct fetch first
+async function fetchSource(url: string): Promise<string | null> {
   try {
     const resp = await fetch(url, {
       headers: { 'User-Agent': CHROME_UA },
@@ -54,83 +48,10 @@ async function fetchTextWithRelay(url: string): Promise<string | null> {
     console.warn(`[tech-events] Direct fetch ${url} failed: ${(e as Error).message}`);
   }
 
-  // Fallback: route through Railway relay (different IP, avoids Vercel edge blocks)
-  const relayBase = getRelayBaseUrl();
-  if (relayBase) {
-    try {
-      const relayUrl = `${relayBase}/rss?url=${encodeURIComponent(url)}`;
-      const resp = await fetch(relayUrl, {
-        headers: getRelayHeaders({ Accept: RSS_ACCEPT }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (resp.ok) {
-        const text = await resp.text();
-        if (text.length > 100) {
-          console.log(`[tech-events] Relay fetch ${url}: success (${text.length} chars)`);
-          return text;
-        }
-      } else {
-        console.warn(`[tech-events] Relay fetch ${url}: HTTP ${resp.status}`);
-      }
-    } catch (e) {
-      console.warn(`[tech-events] Relay fetch ${url} failed: ${(e as Error).message}`);
-    }
-  }
-
   return null;
 }
 
-// Curated major tech events that may fall off limited RSS feeds
-const CURATED_EVENTS: TechEvent[] = [
-  {
-    id: 'gitex-global-2026',
-    title: 'GITEX Global 2026',
-    type: 'conference',
-    location: 'Dubai World Trade Centre, Dubai',
-    coords: { lat: 25.2285, lng: 55.2867, country: 'UAE', original: 'Dubai World Trade Centre, Dubai', virtual: false },
-    startDate: '2026-12-07',
-    endDate: '2026-12-11',
-    url: 'https://www.gitex.com',
-    source: 'curated',
-    description: 'World\'s largest tech & startup show',
-  },
-  {
-    id: 'token2049-dubai-2026',
-    title: 'TOKEN2049 Dubai 2026',
-    type: 'conference',
-    location: 'Dubai, UAE',
-    coords: { lat: 25.2048, lng: 55.2708, country: 'UAE', original: 'Dubai, UAE', virtual: false },
-    startDate: '2026-04-29',
-    endDate: '2026-04-30',
-    url: 'https://www.token2049.com',
-    source: 'curated',
-    description: 'Premier crypto event in Dubai',
-  },
-  {
-    id: 'collision-2026',
-    title: 'Collision 2026',
-    type: 'conference',
-    location: 'Toronto, Canada',
-    coords: { lat: 43.6532, lng: -79.3832, country: 'Canada', original: 'Toronto, Canada', virtual: false },
-    startDate: '2026-06-22',
-    endDate: '2026-06-25',
-    url: 'https://collisionconf.com',
-    source: 'curated',
-    description: 'North America\'s fastest growing tech conference',
-  },
-  {
-    id: 'web-summit-2026',
-    title: 'Web Summit 2026',
-    type: 'conference',
-    location: 'Lisbon, Portugal',
-    coords: { lat: 38.7223, lng: -9.1393, country: 'Portugal', original: 'Lisbon, Portugal', virtual: false },
-    startDate: '2026-11-02',
-    endDate: '2026-11-05',
-    url: 'https://websummit.com',
-    source: 'curated',
-    description: 'The world\'s premier tech conference',
-  },
-];
+
 
 // ---------- Geocoding ----------
 
@@ -254,13 +175,13 @@ function parseDevEventsRSS(rssText: string): TechEvent[] {
 
     // Parse location from description: various formats
     let location: string | null = null;
-    const locationMatch = description.match(/(?:in|at)\s+([A-Za-z\s]+,\s*[A-Za-z\s]+)(?:\.|$)/i) ||
-                          description.match(/Location:\s*([^<\n]+)/i);
+    // "... on January 22, 2027 in Madrid, Spain, Europe. More information: ..."
+    const locationMatch = description.match(/\d{4} in ([^.]+?)(?:, (?:Africa|Asia|Europe|North America|South America|Oceania))?\. /);
     if (locationMatch) {
       location = locationMatch[1]!.trim();
     }
     // Check for "Online" events
-    if (description.toLowerCase().includes('online')) {
+    if (/\d{4}, online/i.test(description)) {
       location = 'Online';
     }
 
@@ -292,102 +213,19 @@ function parseDevEventsRSS(rssText: string): TechEvent[] {
 
 // ---------- Fetch ----------
 
-async function fetchTechEvents(req: ListTechEventsRequest): Promise<ListTechEventsResponse> {
-  const { type, mappable } = req;
-  const limit = clampInt(req.limit, 50, 1, 200);
-  const days = clampInt(req.days, 90, 1, 365);
+/** Every upcoming event, oldest first. */
+async function fetchTechEvents(): Promise<TechEvent[]> {
+  const [icsText, rssText] = await Promise.all([fetchSource(ICS_URL), fetchSource(DEV_EVENTS_RSS)]);
+  const events = [...(icsText ? parseICS(icsText) : []), ...(rssText ? parseDevEventsRSS(rssText) : [])];
 
-  // Fetch both sources in parallel (direct → relay fallback)
-  const [icsText, rssText] = await Promise.all([
-    fetchTextWithRelay(ICS_URL),
-    fetchTextWithRelay(DEV_EVENTS_RSS),
-  ]);
-
-  let events: TechEvent[] = [];
-  let externalSourcesFailed = 0;
-
-  // Parse Techmeme ICS
-  if (icsText) {
-    const parsed = parseICS(icsText);
-    events.push(...parsed);
-    console.log(`[tech-events] Techmeme ICS: ${parsed.length} events parsed`);
-  } else {
-    externalSourcesFailed++;
-    console.warn(`[tech-events] Techmeme ICS: no data (direct + relay both failed)`);
-  }
-
-  // Parse dev.events RSS
-  if (rssText) {
-    const devEvents = parseDevEventsRSS(rssText);
-    events.push(...devEvents);
-    console.log(`[tech-events] dev.events RSS: ${devEvents.length} events parsed`);
-  } else {
-    externalSourcesFailed++;
-    console.warn(`[tech-events] dev.events RSS: no data (direct + relay both failed)`);
-  }
-
-  // Add curated events (major conferences that may fall off limited RSS feeds)
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  for (const curated of CURATED_EVENTS) {
-    const eventDate = new Date(curated.startDate);
-    if (eventDate >= now) {
-      events.push(curated);
-    }
-  }
-
-  // Deduplicate by title similarity (rough match)
+  // The two calendars overlap: match on the start of the title and the year.
   const seen = new Set<string>();
-  events = events.filter(e => {
-    const year = e.startDate.slice(0, 4);
-    const key = e.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30) + year;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-
-  // Sort by date
-  events.sort((a, b) => a.startDate.localeCompare(b.startDate));
-
-  // Filter by type if specified
-  if (type && type !== 'all') {
-    events = events.filter(e => e.type === type);
-  }
-
-  // Filter to only mappable events if requested
-  if (mappable) {
-    events = events.filter(e => e.coords && !e.coords.virtual);
-  }
-
-  // Filter by time range if specified
-  if (days > 0) {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() + days);
-    events = events.filter(e => new Date(e.startDate) <= cutoff);
-  }
-
-  // Apply limit if specified
-  if (limit > 0) {
-    events = events.slice(0, limit);
-  }
-
-  // Add metadata
-  const conferences = events.filter(e => e.type === 'conference');
-  const mappableCount = conferences.filter(e => e.coords && !e.coords.virtual).length;
-
-  if (externalSourcesFailed > 0) {
-    console.warn(`[tech-events] ${externalSourcesFailed}/2 external sources failed, returning ${events.length} events (curated fallback)`);
-  }
-
-  return {
-    success: true,
-    count: events.length,
-    conferenceCount: conferences.length,
-    mappableCount,
-    lastUpdated: new Date().toISOString(),
-    events,
-    error: '',
-  };
+  return events
+    .filter((e) => {
+      const key = e.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30) + e.startDate.slice(0, 4);
+      return seen.has(key) ? false : seen.add(key);
+    })
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
 // ---------- Geocode + filter ----------
@@ -405,8 +243,9 @@ function filterEvents(
   req: ListTechEventsRequest,
 ): ListTechEventsResponse {
   const { type, mappable } = req;
-  const limit = clampInt(req.limit, 50, 1, 200);
-  const days = clampInt(req.days, 90, 1, 365);
+  // Requests leave unset numbers at 0.
+  const limit = clampInt(req.limit || undefined, 50, 1, 200);
+  const days = clampInt(req.days || undefined, 90, 1, 365);
 
   let filtered = [...events];
 
@@ -446,20 +285,11 @@ export async function listTechEvents(
   req: ListTechEventsRequest,
 ): Promise<ListTechEventsResponse> {
   try {
-    // Primary: read from seed-populated Redis key (Railway relay seeds this every 6h)
-    const result = await cachedFetchJson<ListTechEventsResponse>(REDIS_CACHE_KEY, REDIS_CACHE_TTL, async () => {
-      // Fallback fetcher: only runs on cold start when seed hasn't populated yet
-      const fetched = await fetchTechEvents({ ...req, limit: 0 });
-      return fetched.events.length > 0 ? fetched : null;
+    const cached = await cachedFetchJson<{ events: TechEvent[] }>(EVENTS_CACHE_KEY, EVENTS_CACHE_TTL, async () => {
+      const events = await fetchTechEvents();
+      return events.length > 0 ? { events } : null;
     });
-
-    if (!result || result.events.length === 0) {
-      return { success: true, count: 0, conferenceCount: 0, mappableCount: 0, lastUpdated: new Date().toISOString(), events: [], error: '' };
-    }
-
-    // Apply geocoding (seed stores events without coords) and filter by request params
-    const geocoded = geocodeEvents(result.events);
-    return filterEvents(geocoded, req);
+    return filterEvents(geocodeEvents(cached?.events ?? []), req);
   } catch (error) {
     return {
       success: false,

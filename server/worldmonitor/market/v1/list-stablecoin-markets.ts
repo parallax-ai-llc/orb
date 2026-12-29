@@ -8,7 +8,7 @@ import type {
   ListStablecoinMarketsRequest,
   ListStablecoinMarketsResponse,
 } from '../../../../src/generated/server/worldmonitor/market/v1/service_server';
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'market:stablecoins:v1';
 
@@ -29,7 +29,7 @@ export async function listStablecoinMarkets(
   _req: ListStablecoinMarketsRequest,
 ): Promise<ListStablecoinMarketsResponse> {
   try {
-    const seedData = await getCachedJson(SEED_CACHE_KEY, true) as ListStablecoinMarketsResponse | null;
+    const seedData = await getCachedJson(SEED_CACHE_KEY) as ListStablecoinMarketsResponse | null;
     return seedData || EMPTY_RESPONSE;
   } catch {
     return EMPTY_RESPONSE;

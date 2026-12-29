@@ -10,7 +10,7 @@ import type {
   FredSeries,
 } from '../../../../src/generated/server/worldmonitor/economic/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 import { toUniqueSortedLimited } from '../../../_shared/normalize-list';
 import { applyFredObservationLimit, fredSeedKey, normalizeFredLimit } from './_fred-shared';
 
@@ -36,7 +36,7 @@ export async function getFredSeriesBatch(
     const limit = normalizeFredLimit(req.limit);
 
     const settled = await Promise.allSettled(
-      limitedList.map((id) => getCachedJson(fredSeedKey(id), true)),
+      limitedList.map((id) => getCachedJson(fredSeedKey(id))),
     );
 
     const results: Record<string, FredSeries> = {};

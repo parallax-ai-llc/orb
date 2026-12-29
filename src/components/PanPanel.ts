@@ -1,125 +1,59 @@
-import { Panel } from './Panel';
+import { LiveFeedPanel, feedCard, timeAgo } from './LiveFeedPanel';
 import { t } from '@/services/i18n';
-import { escapeHtml, sanitizeUrl } from '@/utils/sanitize';
-import { toApiUrl } from '@/services/runtime';
+import { h } from '@/utils/dom-utils';
+import { fetchPanTimeline, type PanArticle } from '@/services/pan';
 
-interface PanNewsItem {
-  slug: string;
-  title: string;
-  summary: string;
-  url: string;
-  time: string;
-  category: string;
-  categorySlug: string;
-  country: string;
-  sentiment: { pos: number; neu: number; neg: number };
-}
+const FILTERS: Array<{ id: string; label: string; match: (a: PanArticle) => boolean }> = [
+  { id: 'all', label: 'All', match: () => true },
+  { id: 'breaking', label: 'Breaking', match: (a) => a.breaking },
+  { id: 'war', label: 'War', match: (a) => a.category === 'war' },
+  { id: 'energy', label: 'Energy', match: (a) => a.category === 'energy' },
+  { id: 'business', label: 'Business', match: (a) => a.category === 'business' },
+  { id: 'technology', label: 'Technology', match: (a) => a.category === 'technology' },
+];
 
-interface PanNewsResponse {
-  source: string;
-  items: PanNewsItem[];
-}
+const TONES: Record<string, string> = { war: 'war', energy: 'energy', business: 'biz', technology: 'tech' };
 
-const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-
-function renderItem(item: PanNewsItem): string {
-  const safeUrl = sanitizeUrl(item.url);
-  const meta: string[] = [];
-  if (item.time) meta.push(escapeHtml(item.time));
-  if (item.category) {
-    const cls = item.categorySlug ? `pan-tag pan-tag--${escapeHtml(item.categorySlug)}` : 'pan-tag';
-    meta.push(`<span class="${cls}">${escapeHtml(item.category)}</span>`);
-  }
-  if (item.country) meta.push(`<span class="pan-country">${escapeHtml(item.country)}</span>`);
-
-  const sentiment = item.sentiment;
-  const sentimentBar = sentiment && (sentiment.pos + sentiment.neu + sentiment.neg) > 0
-    ? `<div class="pan-sentiment" aria-hidden="true">
-        <span class="pan-sentiment__seg pan-sentiment__pos" style="flex:${sentiment.pos}"></span>
-        <span class="pan-sentiment__seg pan-sentiment__neu" style="flex:${sentiment.neu}"></span>
-        <span class="pan-sentiment__seg pan-sentiment__neg" style="flex:${sentiment.neg}"></span>
-      </div>`
-    : '';
-
-  const inner = `
-    <div class="pan-card__meta">${meta.join('<span class="pan-dot">·</span>')}</div>
-    <div class="pan-card__title">${escapeHtml(item.title)}</div>
-    ${item.summary ? `<div class="pan-card__summary">${escapeHtml(item.summary)}</div>` : ''}
-    ${sentimentBar}
-  `;
-
-  if (!safeUrl) return `<div class="pan-card">${inner}</div>`;
-  return `<a class="pan-card" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
-}
-
-export class PanPanel extends Panel {
-  private refreshTimer: ReturnType<typeof setInterval> | null = null;
+/** News synthesized by PAN, Parallax AI's news service. */
+export class PanPanel extends LiveFeedPanel<PanArticle[]> {
+  private filter = FILTERS[0]!;
 
   constructor() {
     super({
       id: 'pan',
-      title: t('panels.pan') ?? 'PAN',
-      infoTooltip: t('components.pan.infoTooltip') ?? 'Live news from PAN (Parallax AI Network) — pan.parallax.kr',
+      title: t('panels.pan'),
+      infoTooltip: t('components.pan.infoTooltip'),
       className: 'panel-wide',
-      closable: true,
-      collapsible: true,
+      showCount: true,
     });
-    this.insertPanBadge();
-    void this.fetchData();
-    this.refreshTimer = setInterval(() => void this.fetchData(), REFRESH_INTERVAL_MS);
+    this.element.querySelector('.panel-header-left')?.appendChild(
+      h('a', { className: 'pan-source-badge', href: 'https://pan.parallax.kr', target: '_blank', rel: 'noopener noreferrer' }, 'pan.parallax.kr'),
+    );
+    const tabs = h('div', { className: 'panel-tabs' }, ...FILTERS.map((f) => h('button', {
+      className: `panel-tab${f === this.filter ? ' active' : ''}`,
+      onClick: (e: Event) => {
+        this.filter = f;
+        tabs.querySelectorAll('.panel-tab').forEach((b) => b.classList.toggle('active', b === e.currentTarget));
+        this.rerender();
+      },
+    }, f.label)));
+    this.element.insertBefore(tabs, this.content);
   }
 
-  private insertPanBadge(): void {
-    const headerLeft = this.element.querySelector('.panel-header-left');
-    if (!headerLeft) return;
-    const badge = document.createElement('a');
-    badge.className = 'pan-source-badge';
-    badge.href = 'https://pan.parallax.kr';
-    badge.target = '_blank';
-    badge.rel = 'noopener noreferrer';
-    badge.textContent = 'pan.parallax.kr';
-    headerLeft.appendChild(badge);
+  protected load(): Promise<PanArticle[]> {
+    return fetchPanTimeline();
   }
 
-  public async fetchData(): Promise<void> {
-    try {
-      this.setFetching(true);
-      const url = toApiUrl('/api/pan-news?limit=20');
-      const res = await fetch(url, { signal: this.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as PanNewsResponse;
-      if (!this.element?.isConnected) return;
-      this.renderList(data);
-    } catch (err) {
-      if (this.isAbortError(err)) return;
-      if (!this.element?.isConnected) return;
-      this.showError(
-        t('components.pan.loadError') ?? 'Failed to load PAN news',
-        () => void this.fetchData(),
-      );
-    } finally {
-      this.setFetching(false);
-    }
-  }
-
-  private renderList(data: PanNewsResponse): void {
-    if (!data.items?.length) {
-      this.showError(
-        t('components.pan.empty') ?? 'No PAN articles available',
-        () => void this.fetchData(),
-      );
-      return;
-    }
-    const cards = data.items.map(renderItem).join('');
-    this.setContent(`<div class="pan-list">${cards}</div>`);
-    this.setDataBadge('live');
-  }
-
-  public destroy(): void {
-    if (this.refreshTimer) {
-      clearInterval(this.refreshTimer);
-      this.refreshTimer = null;
-    }
-    super.destroy();
+  protected renderHtml(articles: PanArticle[]): string {
+    const shown = articles.filter(this.filter.match);
+    this.setCount(shown.length);
+    if (shown.length === 0) return `<div class="panel-empty">${t('components.pan.empty')}</div>`;
+    return `<div class="pan-list">${shown.map((a) => feedCard({
+      url: a.url,
+      tag: { text: a.category, tone: TONES[a.category] ?? 'news' },
+      meta: [a.breaking ? 'Breaking' : '', timeAgo(a.publishedAt), a.countries.join(' ')],
+      title: a.title,
+      summary: a.summary,
+    })).join('')}</div>`;
   }
 }

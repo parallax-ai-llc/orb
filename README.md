@@ -42,16 +42,16 @@ redistribution requires written permission from Parallax AI.
 
 A single-purpose OSINT console focused on situational awareness:
 
-- **Real-time conflict tracking** (ACLED, UCDP)
-- **Military ADS-B flight monitoring**
-- **Maritime AIS ship tracking**
-- **NASA FIRMS satellite fire detection**
-- **Nuclear and critical infrastructure mapping**
-- **Submarine cable and internet outage monitoring**
+- **Conflict tracking** (UCDP events, GDELT protests)
+- **PAN news**: articles, topic feeds, deals and a map layer of covered countries
+- **Military ADS-B flight monitoring** (adsb.lol)
+- **AIS ship tracking** in the Baltic Sea (Digitraffic)
+- **Satellite fires, earthquakes, storms, tsunamis, disease outbreaks**
+- **Space weather** and **exploited vulnerabilities**
+- **Nuclear, pipeline, storage and submarine cable mapping**
 - **Country Instability Index (CII)** scoring
-- **Stock market, commodity, and crypto** tracking
-- **Earthquake and natural disaster** alerts
-- **Cyber threat detection**
+- **Yields, exchange rates, futures positioning, food prices, gas storage, crypto**
+- **Live news channels and webcams**
 
 5 dashboard variants (`Global`, `Tech`, `Finance`, `Commodity`, `Energy`) share one
 codebase and one deployment. Tabs switch via `localStorage` — no per-variant
@@ -91,8 +91,46 @@ npm run dev
 
 Open <http://localhost:3000>. The app runs with no environment variables.
 
-Some optional data sources need credentials (LLM keys for AI panels, etc.); see
-`.env.example` for the full list.
+The only key it can use is a free CoinGecko Demo key; see `.env.example`.
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit tests |
+| `npm run typecheck` | Type check of page and Worker |
+| `npm run test:live` | Asks a running server for every source and fails if one returns nothing |
+
+---
+
+## Data Sources
+
+There is no database and no scheduled job. The Worker (`server/live/`) asks a
+source when a reader needs it, keeps the answer in the Cloudflare edge cache and
+serves the last good copy for up to a day when the source fails.
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| News, topics, deals, insights | [PAN](https://pan.parallax.kr) | Parallax AI |
+| Headlines | Publisher RSS feeds, Google News RSS | Title and link only |
+| Armed conflict events | [UCDP](https://ucdp.uu.se) candidate events | CC BY 4.0 |
+| Protests | [GDELT](https://www.gdeltproject.org) 2.0 events | Free with citation |
+| Military aircraft | [adsb.lol](https://adsb.lol) contributors | ODbL 1.0 |
+| Ships | [Fintraffic / digitraffic.fi](https://www.digitraffic.fi) | CC BY 4.0 |
+| Satellites | [CelesTrak](https://celestrak.org) | Free |
+| Earthquakes, storms, alerts, tsunamis | USGS, NOAA / NWS | US public domain |
+| Natural events, fires, climate | NASA EONET, FIRMS, POWER | Open data |
+| Disasters | [GDACS](https://www.gdacs.org) | Free with citation |
+| Radiation | EPA RadNet | US public domain |
+| Disease outbreaks | WHO Disease Outbreak News | Title and link only |
+| Displacement | UNHCR | CC BY 4.0 |
+| Sanctions, travel advisories, airport delays | OFAC, State Department, FAA | US public domain |
+| Exploited vulnerabilities | CISA KEV | CC0 |
+| Space weather | NOAA SWPC | US public domain |
+| Yields, debt, positioning, gas storage | US Treasury, CFTC, EIA | US public domain |
+| Euro yields and exchange rates | European Central Bank | Free with citation |
+| Debt, development indicators | IMF, World Bank | Free with citation / CC BY 4.0 |
+| Food prices | FAO | Free with citation |
+| Crypto | [Powered by CoinGecko](https://www.coingecko.com) | API terms, attribution |
+| Pipelines, storage sites | World Monitor registries, Global Energy Monitor | CC BY 4.0 |
 
 ---
 
@@ -148,6 +186,14 @@ stating that you changed the files and the date of any change"):
 - **Locale**: forced English; multi-language detector disabled
 - **Theme**: forced dark; light / auto preference paths removed
 - **Settings**: Notifications / API Keys / MCP Clients tabs removed
+- **Data sources rebuilt (2026-12-29)**: Redis, the Railway relay and the seed
+  jobs are replaced by `server/live/`. Panels, layers, routes and keys that
+  depended on paid, closed or non-redistributable services are removed (ACLED,
+  Finnhub, Yahoo Finance quotes, FRED, OpenSky, Wingbits, AviationStack,
+  AISStream, Polymarket, Cloudflare Radar, Telegram, LLM providers and others),
+  with the remaining Clerk, Convex, Dodo and desktop-app code. Added: PAN topics,
+  deals and map layer, exploited vulnerabilities, space weather, euro exchange
+  rates, US gas storage. Live channels, webcams and RSS feeds rechecked
 - **Map**: `resilienceScore` layer removed across all variants; per-variant
   defaults trimmed to a focused 4-layer set
 

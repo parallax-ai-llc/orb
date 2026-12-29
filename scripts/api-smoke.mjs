@@ -1,123 +1,77 @@
 #!/usr/bin/env node
-// Boots `vite dev` against a free port, then probes a representative set of
-// restored sebuf RPC endpoints. Exits non-zero on the first failure so it
-// doubles as a pre-push gate.
+// Checks that every live source returns real data, not just HTTP 200.
+//   npm run dev            (in another terminal)
+//   npm run test:live      [base URL, default http://localhost:3000]
+const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '');
+const TIMEOUT_MS = 60_000;
 
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+/** [POST ]path[ body] -> the list (or value) that must not be empty */
+const PROBES = {
+  '/api/seismology/v1/list-earthquakes': (d) => d.earthquakes,
+  '/api/natural/v1/list-natural-events': (d) => d.events,
+  '/api/wildfire/v1/list-fire-detections': (d) => d.fireDetections,
+  '/api/climate/v1/list-climate-anomalies': (d) => d.anomalies,
+  '/api/radiation/v1/list-radiation-observations': (d) => d.observations,
+  '/api/health/v1/list-disease-outbreaks': (d) => d.outbreaks,
+  '/api/conflict/v1/list-ucdp-events': (d) => d.events,
+  '/api/unrest/v1/list-unrest-events': (d) => d.events,
+  '/api/military/v1/list-military-flights?ne_lat=80&ne_lon=179&sw_lat=-60&sw_lon=-179': (d) => d.flights,
+  '/api/military/v1/get-theater-posture': (d) => d.theaters,
+  '/api/maritime/v1/get-vessel-snapshot': (d) => d.snapshot?.densityZones ?? d.snapshot,
+  '/api/sanctions/v1/list-sanctions-pressure': (d) => d.countries,
+  '/api/intelligence/v1/list-security-advisories': (d) => d.advisories,
+  '/api/intelligence/v1/list-satellites': (d) => d.satellites,
+  '/api/aviation/v1/list-airport-delays': (d) => d.alerts,
+  'POST /api/economic/v1/get-fred-series-batch {"seriesIds":["DGS2","DGS10"]}': (d) => d.results,
+  '/api/economic/v1/get-eu-yield-curve': (d) => Object.keys(d.data?.rates ?? {}),
+  '/api/economic/v1/get-ecb-fx-rates': (d) => d.rates,
+  '/api/economic/v1/get-national-debt': (d) => d.entries,
+  '/api/economic/v1/get-fao-food-price-index': (d) => d.points,
+  '/api/market/v1/list-crypto-quotes': (d) => d.quotes,
+  '/api/market/v1/list-crypto-sectors': (d) => d.sectors,
+  '/api/market/v1/list-stablecoin-markets': (d) => d.stablecoins,
+  '/api/market/v1/get-cot-positioning': (d) => d.instruments,
+  '/api/news/v1/list-feed-digest?variant=full&lang=en': (d) => Object.values(d.categories ?? {}).flatMap((c) => c.items ?? []),
+  '/api/research/v1/list-tech-events': (d) => d.events,
+  '/api/infrastructure/v1/list-service-statuses': (d) => d.statuses,
+  '/api/displacement/v1/get-displacement-summary': (d) => d.summary?.countries,
+  '/api/supply-chain/v1/list-pipelines': (d) => d.pipelines,
+  '/api/supply-chain/v1/list-storage-facilities': (d) => d.facilities,
+  '/api/live/pan-timeline': (d) => d.items,
+  '/api/live/pan-deals': (d) => d.items,
+  '/api/live/pan-topic-military': (d) => d.items,
+  '/api/live/kev': (d) => d.items ?? d.vulnerabilities,
+  '/api/live/space-weather': (d) => Object.keys(d),
+  '/api/live/gas-storage': (d) => d.regions ?? Object.keys(d),
+  '/api/bootstrap?keys=insights': (d) => d.data?.insights?.topStories,
+  '/api/bootstrap?keys=techReadiness': (d) => d.data?.techReadiness,
+  '/api/bootstrap?keys=renewableEnergy': (d) => d.data?.renewableEnergy?.regions ?? d.data?.renewableEnergy,
+};
 
-const PROBES = [
-  { name: 'news/list-feed-digest',        method: 'GET',  path: '/api/news/v1/list-feed-digest' },
-  { name: 'intelligence/get-risk-scores', method: 'GET',  path: '/api/intelligence/v1/get-risk-scores' },
-  { name: 'natural/list-natural-events',  method: 'GET',  path: '/api/natural/v1/list-natural-events' },
-  { name: 'market/list-market-quotes',    method: 'GET',  path: '/api/market/v1/list-market-quotes' },
-  { name: 'military/list-military-flights', method: 'GET', path: '/api/military/v1/list-military-flights' },
-  { name: 'conflict/list-acled-events',   method: 'GET',  path: '/api/conflict/v1/list-acled-events' },
-];
+const size = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : v ? 1 : 0);
 
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = createServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
-async function waitForReady(port, timeoutMs = 60000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`http://localhost:${port}/`);
-      if (res.ok) return;
-    } catch {}
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  throw new Error(`vite dev did not become ready on :${port} within ${timeoutMs}ms`);
-}
-
-async function probe(port, p) {
-  const url = `http://localhost:${port}${p.path}`;
+async function probe([spec, pick]) {
+  const [, method = 'GET', path, body] = spec.match(/^(?:(POST) )?(\S+)(?: (.+))?$/);
   const started = Date.now();
-  let res;
+  let line;
+  let ok = false;
   try {
-    res = await fetch(url, {
-      method: p.method,
-      headers: { 'Content-Type': 'application/json', 'Origin': `http://localhost:${port}` },
-      body: p.method === 'POST' ? JSON.stringify(p.body) : undefined,
-    });
-  } catch (err) {
-    return { ok: false, name: p.name, error: `fetch failed: ${err.message}`, ms: Date.now() - started };
+    const response = await fetch(base + path, { method, body, headers: { Origin: base, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const count = response.ok ? size(pick(await response.json())) : 0;
+    ok = count > 0;
+    line = `${response.status} ${String(count).padStart(5)} items`;
+  } catch (error) {
+    line = error.message;
   }
-  const ms = Date.now() - started;
-  let bodyText = '';
-  try { bodyText = await res.text(); } catch {}
-  const preview = bodyText.length > 240 ? bodyText.slice(0, 240) + '…' : bodyText;
-  return {
-    ok: res.status >= 200 && res.status < 500,
-    name: p.name,
-    status: res.status,
-    ms,
-    preview,
-  };
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${path.padEnd(62).slice(0, 62)} ${line} ${Date.now() - started}ms`);
+  return ok;
 }
 
-async function main() {
-  const port = await freePort();
-  console.log(`[smoke] starting vite dev on :${port}`);
-  const isWin = process.platform === 'win32';
-  const child = spawn('npm', ['run', 'dev', '--', '--port', String(port), '--strictPort'], {
-    cwd: process.cwd(),
-    env: { ...process.env, BROWSER: 'none', VITE_SKIP_OPEN: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    shell: isWin,
-  });
-  let stderrTail = '';
-  child.stdout.on('data', (b) => process.stdout.write(`[vite] ${b.toString()}`));
-  child.stderr.on('data', (b) => {
-    const s = b.toString();
-    stderrTail = (stderrTail + s).slice(-4000);
-    process.stderr.write(`[vite] ${s}`);
-  });
-  let exited = false;
-  child.on('exit', (code) => { exited = true; console.error(`[smoke] vite exited with code ${code}`); });
-
-  const cleanup = () => {
-    if (exited) return;
-    try { child.kill('SIGTERM'); } catch {}
-    setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 2000).unref();
-  };
-
-  try {
-    await waitForReady(port);
-    console.log(`[smoke] vite ready, probing ${PROBES.length} endpoints`);
-
-    const results = [];
-    for (const p of PROBES) {
-      const r = await probe(port, p);
-      results.push(r);
-      const tag = r.ok ? 'OK ' : 'FAIL';
-      console.log(`[${tag}] ${r.name.padEnd(40)} ${r.status ?? '---'} ${r.ms}ms`);
-      if (!r.ok) console.log(`       ${r.error || r.preview}`);
-    }
-
-    const failures = results.filter((r) => !r.ok);
-    if (failures.length > 0) {
-      console.error(`\n[smoke] ${failures.length}/${results.length} endpoints failed`);
-      process.exitCode = 1;
-    } else {
-      console.log(`\n[smoke] all ${results.length} endpoints responded`);
-    }
-  } catch (err) {
-    console.error('[smoke] fatal:', err.message);
-    if (stderrTail) console.error('[smoke] vite stderr tail:\n' + stderrTail);
-    process.exitCode = 1;
-  } finally {
-    cleanup();
-  }
-}
-
-main();
+const queue = Object.entries(PROBES);
+const total = queue.length;
+let failed = 0;
+await Promise.all(Array.from({ length: 6 }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) if (!(await probe(next))) failed++;
+}));
+console.log(`\n${total - failed}/${total} sources returned data`);
+process.exitCode = failed ? 1 : 0;

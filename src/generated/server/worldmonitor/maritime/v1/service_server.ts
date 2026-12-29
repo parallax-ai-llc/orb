@@ -148,7 +148,6 @@ export interface RouteDescriptor {
 
 export interface MaritimeServiceHandler {
   getVesselSnapshot(ctx: ServerContext, req: GetVesselSnapshotRequest): Promise<GetVesselSnapshotResponse>;
-  listNavigationalWarnings(ctx: ServerContext, req: ListNavigationalWarningsRequest): Promise<ListNavigationalWarningsResponse>;
 }
 
 export function createMaritimeServiceRoutes(
@@ -187,55 +186,6 @@ export function createMaritimeServiceRoutes(
 
           const result = await handler.getVesselSnapshot(ctx, body);
           return new Response(JSON.stringify(result as GetVesselSnapshotResponse), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
-        } catch (err: unknown) {
-          if (err instanceof ValidationError) {
-            return new Response(JSON.stringify({ violations: err.violations }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-          if (options?.onError) {
-            return options.onError(err, req);
-          }
-          const message = err instanceof Error ? err.message : String(err);
-          return new Response(JSON.stringify({ message }), {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
-      },
-    },
-    {
-      method: "GET",
-      path: "/api/maritime/v1/list-navigational-warnings",
-      handler: async (req: Request): Promise<Response> => {
-        try {
-          const pathParams: Record<string, string> = {};
-          const url = new URL(req.url, "http://localhost");
-          const params = url.searchParams;
-          const body: ListNavigationalWarningsRequest = {
-            pageSize: Number(params.get("page_size") ?? "0"),
-            cursor: params.get("cursor") ?? "",
-            area: params.get("area") ?? "",
-          };
-          if (options?.validateRequest) {
-            const bodyViolations = options.validateRequest("listNavigationalWarnings", body);
-            if (bodyViolations) {
-              throw new ValidationError(bodyViolations);
-            }
-          }
-
-          const ctx: ServerContext = {
-            request: req,
-            pathParams,
-            headers: Object.fromEntries(req.headers.entries()),
-          };
-
-          const result = await handler.listNavigationalWarnings(ctx, body);
-          return new Response(JSON.stringify(result as ListNavigationalWarningsResponse), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           });

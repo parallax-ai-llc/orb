@@ -135,28 +135,3 @@ export const MONITORED_AIRPORTS: MonitoredAirport[] = [
 export const FAA_AIRPORTS = MONITORED_AIRPORTS.filter(
   (a) => a.country === 'USA'
 ).map((a) => a.iata);
-
-// Top international hubs queried via AviationStack (non-US; US uses FAA)
-// All airports remain in MONITORED_AIRPORTS for map display, NOTAMs, and gray dots
-export const AVIATIONSTACK_AIRPORTS: string[] = [
-  // Americas (7)
-  'YYZ', 'YVR', 'MEX', 'GRU', 'EZE', 'BOG', 'SCL',
-  // Europe (16)
-  'LHR', 'CDG', 'FRA', 'AMS', 'MAD', 'FCO', 'MUC', 'BCN', 'ZRH', 'IST', 'VIE', 'CPH',
-  'DUB', 'LIS', 'ATH', 'WAW',
-  // APAC (15)
-  'HND', 'NRT', 'PEK', 'PVG', 'HKG', 'SIN', 'ICN', 'BKK', 'SYD', 'DEL', 'BOM', 'KUL',
-  'CAN', 'TPE', 'MNL',
-  // MENA (9)
-  'DXB', 'DOH', 'AUH', 'RUH', 'CAI', 'TLV', 'AMM', 'KWI', 'CMN',
-  // Africa (5)
-  'JNB', 'NBO', 'LOS', 'ADD', 'CPT',
-];
-
-// Severity thresholds
-export const DELAY_SEVERITY_THRESHOLDS = {
-  minor: { avgDelayMinutes: 15, delayedPct: 15 },
-  moderate: { avgDelayMinutes: 30, delayedPct: 30 },
-  major: { avgDelayMinutes: 45, delayedPct: 45 },
-  severe: { avgDelayMinutes: 60, delayedPct: 60 },
-};

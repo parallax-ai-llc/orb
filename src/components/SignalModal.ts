@@ -310,17 +310,12 @@ export class SignalModal {
     const content = this.element.querySelector('.signal-modal-content')!;
 
     const signalTypeLabels: Record<string, string> = {
-      prediction_leads_news: `🔮 ${t('modals.signal.predictionLeading')}`,
-      news_leads_markets: `📰 ${t('modals.signal.newsLeading')}`,
-      silent_divergence: `🔇 ${t('modals.signal.silentDivergence')}`,
       velocity_spike: `🔥 ${t('modals.signal.velocitySpike')}`,
       keyword_spike: `📊 ${t('modals.signal.keywordSpike')}`,
       convergence: `◉ ${t('modals.signal.convergence')}`,
       triangulation: `△ ${t('modals.signal.triangulation')}`,
       flow_drop: `🛢️ ${t('modals.signal.flowDrop')}`,
-      flow_price_divergence: `📈 ${t('modals.signal.flowPriceDivergence')}`,
       geo_convergence: `🌐 ${t('modals.signal.geoConvergence')}`,
-      explained_market_move: `✓ ${t('modals.signal.marketMove')}`,
       sector_cascade: `📊 ${t('modals.signal.sectorCascade')}`,
       military_surge: `🛩️ ${t('modals.signal.militarySurge')}`,
     };

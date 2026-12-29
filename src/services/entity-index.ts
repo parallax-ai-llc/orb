@@ -56,30 +56,6 @@ export function getEntityIndex(): EntityIndex {
   return cachedIndex;
 }
 
-export function lookupEntityByAlias(alias: string): EntityEntry | undefined {
-  const index = getEntityIndex();
-  const id = index.byAlias.get(alias.toLowerCase());
-  return id ? index.byId.get(id) : undefined;
-}
-
-export function lookupEntitiesByKeyword(keyword: string): EntityEntry[] {
-  const index = getEntityIndex();
-  const ids = index.byKeyword.get(keyword.toLowerCase());
-  if (!ids) return [];
-  return Array.from(ids)
-    .map(id => index.byId.get(id))
-    .filter((e): e is EntityEntry => e !== undefined);
-}
-
-export function lookupEntitiesBySector(sector: string): EntityEntry[] {
-  const index = getEntityIndex();
-  const ids = index.bySector.get(sector.toLowerCase());
-  if (!ids) return [];
-  return Array.from(ids)
-    .map(id => index.byId.get(id))
-    .filter((e): e is EntityEntry => e !== undefined);
-}
-
 export function findRelatedEntities(entityId: string): EntityEntry[] {
   const index = getEntityIndex();
   const entity = index.byId.get(entityId);

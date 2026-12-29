@@ -19,7 +19,6 @@ import {
   type DataFreshnessSummary,
 } from '@/services/data-freshness';
 import { getLearningProgress } from '@/services/country-instability';
-import { fetchCachedRiskScores } from '@/services/cached-risk-scores';
 import { getCachedPosture } from '@/services/cached-theater-posture';
 
 export class StrategicRiskPanel extends Panel {
@@ -29,7 +28,6 @@ export class StrategicRiskPanel extends Panel {
   private freshnessSummary: DataFreshnessSummary | null = null;
   private unsubscribeFreshness: (() => void) | null = null;
   private onLocationClick?: (lat: number, lon: number) => void;
-  private usedCachedScores = false;
   private breakingAlerts: Map<string, { threatLevel: 'critical' | 'high'; timestamp: number }> = new Map();
   private boundOnBreaking: ((e: Event) => void) | null = null;
   private breakingExpiryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -126,22 +124,8 @@ export class StrategicRiskPanel extends Panel {
     );
     this.alerts = getRecentAlerts(24);
 
-    // Try to get cached scores during learning mode OR when data sources are insufficient
-    const { inLearning } = getLearningProgress();
-    this.usedCachedScores = false;
-    if (inLearning || this.freshnessSummary.overallStatus === 'insufficient') {
-      const cached = await fetchCachedRiskScores(this.signal);
-      if (!this.element?.isConnected) return false;
-      if (cached?.strategicRisk) {
-        this.usedCachedScores = true;
-        console.log('[StrategicRiskPanel] Using cached scores from backend');
-      }
-    }
-
     if (!this.freshnessSummary || this.freshnessSummary.activeSources === 0) {
       this.setDataBadge('unavailable');
-    } else if (this.usedCachedScores) {
-      this.setDataBadge('cached');
     } else {
       this.setDataBadge('live');
     }
@@ -273,9 +257,8 @@ export class StrategicRiskPanel extends Panel {
     const level = this.getScoreLevel(score);
     const scoreDeg = Math.round((score / 100) * 270);
 
-    // Check for learning mode - skip if using cached scores
     const { inLearning, remainingMinutes, progress } = getLearningProgress();
-    const showLearning = inLearning && !this.usedCachedScores;
+    const showLearning = inLearning;
     // Only show status banner when there's something to report (learning mode)
     const statusBanner = showLearning
       ? `<div class="risk-status-banner risk-status-learning">
@@ -462,7 +445,7 @@ export class StrategicRiskPanel extends Panel {
       // Only show insufficient state if zero sources after 60s (true failure)
       const uptime = performance.now();
       const html =
-        this.freshnessSummary.overallStatus === 'insufficient' && uptime > 60_000 && !this.usedCachedScores
+        this.freshnessSummary.overallStatus === 'insufficient' && uptime > 60_000
           ? this.renderInsufficientData()
           : this.renderFullData();
 

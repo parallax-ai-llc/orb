@@ -8,7 +8,7 @@ import type {
   ListDefiTokensResponse,
   CryptoQuote,
 } from '../../../../src/generated/server/worldmonitor/market/v1/service_server';
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'market:defi-tokens:v1';
 
@@ -19,7 +19,7 @@ export async function listDefiTokens(
   _req: ListDefiTokensRequest,
 ): Promise<ListDefiTokensResponse> {
   try {
-    const seedData = await getCachedJson(SEED_CACHE_KEY, true) as { tokens: TokenSeedEntry[] } | null;
+    const seedData = await getCachedJson(SEED_CACHE_KEY) as { tokens: TokenSeedEntry[] } | null;
     if (!seedData?.tokens?.length) return { tokens: [] };
     const tokens: CryptoQuote[] = seedData.tokens.map(t => ({
       name: t.name,

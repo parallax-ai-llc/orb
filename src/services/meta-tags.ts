@@ -1,6 +1,6 @@
 import { SITE_VARIANT } from '@/config/variant';
 import { VARIANT_META } from '@/config/variant-meta';
-import { getCanonicalApiOrigin } from '@/services/runtime';
+import { getSiteOrigin } from '@/services/runtime';
 
 interface StoryMeta {
   countryCode: string;
@@ -13,8 +13,8 @@ interface StoryMeta {
 
 const variantMeta = VARIANT_META[SITE_VARIANT] ?? VARIANT_META.full;
 const BASE_URL = variantMeta.url.replace(/\/$/, '');
-const API_ORIGIN = getCanonicalApiOrigin();
-const DEFAULT_IMAGE = `${BASE_URL}/favico/${SITE_VARIANT === 'full' ? '' : SITE_VARIANT + '/'}og-image.png`;
+const API_ORIGIN = getSiteOrigin();
+const DEFAULT_IMAGE = `${BASE_URL}/favico/og-image.png`;
 
 export function updateMetaTagsForStory(meta: StoryMeta): void {
   const { countryCode, countryName, ciiScore, ciiLevel, trend, type } = meta;
@@ -22,9 +22,7 @@ export function updateMetaTagsForStory(meta: StoryMeta): void {
   const title = `${countryName} Intelligence Brief | ${variantMeta.siteName}`;
   const description = generateDescription(ciiScore, ciiLevel, trend, type, countryName);
   const storyUrl = `${API_ORIGIN}/api/story?c=${countryCode}&t=${type}`;
-  let imageUrl = `${API_ORIGIN}/api/og-story?c=${countryCode}&t=${type}`;
-  if (ciiScore !== undefined) imageUrl += `&s=${ciiScore}`;
-  if (ciiLevel) imageUrl += `&l=${ciiLevel}`;
+  const imageUrl = DEFAULT_IMAGE;
 
   setMetaTag('title', title);
   setMetaTag('description', description);
@@ -80,10 +78,10 @@ function generateDescription(
   }
 
   const typeDescriptions: Record<string, string> = {
-    ciianalysis: 'Full intelligence analysis with military posture and prediction markets',
+    ciianalysis: 'Full intelligence analysis with military posture',
     crisisalert: 'Crisis-focused briefing with convergence alerts',
     dailybrief: 'AI-synthesized daily briefing of top stories',
-    marketfocus: 'Prediction market probabilities and market-moving events',
+    marketfocus: 'Market-moving events',
   };
 
   if (type && typeDescriptions[type]) {

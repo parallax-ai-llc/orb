@@ -37,8 +37,6 @@ const COMPONENT_WEIGHTS = {
 };
 
 const scores = new Map<string, DynamicEscalationScore>();
-const lastSignalTime = new Map<string, number>();
-const SIGNAL_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 const HISTORY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_HISTORY_POINTS = 48;
 
@@ -192,44 +190,6 @@ export function getHotspotEscalation(hotspotId: string): DynamicEscalationScore 
   return scores.get(hotspotId) ?? null;
 }
 
-export function getAllEscalationScores(): DynamicEscalationScore[] {
-  return Array.from(scores.values());
-}
-
-export interface EscalationSignalReason {
-  type: 'threshold_crossed' | 'rapid_increase' | 'critical_reached';
-  oldScore: number;
-  newScore: number;
-  threshold?: number;
-}
-
-export function shouldEmitSignal(hotspotId: string, oldScore: number | null, newScore: number): EscalationSignalReason | null {
-  const lastSignal = lastSignalTime.get(hotspotId) ?? 0;
-  if (Date.now() - lastSignal < SIGNAL_COOLDOWN_MS) return null;
-
-  if (oldScore === null) return null;
-
-  const oldInt = Math.floor(oldScore);
-  const newInt = Math.floor(newScore);
-  if (newInt > oldInt && newScore >= 2) {
-    return { type: 'threshold_crossed', oldScore, newScore, threshold: newInt };
-  }
-
-  if (newScore - oldScore >= 0.5) {
-    return { type: 'rapid_increase', oldScore, newScore };
-  }
-
-  if (newScore >= 4.5 && oldScore < 4.5) {
-    return { type: 'critical_reached', oldScore, newScore };
-  }
-
-  return null;
-}
-
-export function markSignalEmitted(hotspotId: string): void {
-  lastSignalTime.set(hotspotId, Date.now());
-}
-
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -312,9 +272,4 @@ export function getEscalationChange24h(hotspotId: string): { change: number; sta
     start: Math.round(oldestInWindow.score * 10) / 10,
     end: Math.round(newest.score * 10) / 10,
   };
-}
-
-export function clearEscalationData(): void {
-  scores.clear();
-  lastSignalTime.clear();
 }

@@ -1,4 +1,5 @@
 import { Panel } from './Panel';
+import { COINGECKO } from './LiveFeedPanel';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import { t } from '@/services/i18n';
 import { escapeHtml } from '@/utils/sanitize';
@@ -133,6 +134,6 @@ export class StablecoinPanel extends Panel {
       </div>
     `;
 
-    this.setContent(html);
+    this.setContent(html + COINGECKO);
   }
 }

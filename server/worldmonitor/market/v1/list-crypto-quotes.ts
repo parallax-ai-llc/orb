@@ -10,7 +10,7 @@ import type {
   CryptoQuote,
 } from '../../../../src/generated/server/worldmonitor/market/v1/service_server';
 import { CRYPTO_META, parseStringArray } from './_shared';
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const SEED_CACHE_KEY = 'market:crypto:v1';
 
@@ -24,7 +24,7 @@ export async function listCryptoQuotes(
   const ids = parsedIds.length > 0 ? parsedIds : Object.keys(CRYPTO_META);
 
   try {
-    const seedData = await getCachedJson(SEED_CACHE_KEY, true) as { quotes: CryptoQuote[] } | null;
+    const seedData = await getCachedJson(SEED_CACHE_KEY) as { quotes: CryptoQuote[] } | null;
     if (!seedData?.quotes?.length) return { quotes: [] };
 
     const allIds = new Set(ids);

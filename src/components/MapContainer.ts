@@ -3,6 +3,7 @@
  * Renders DeckGLMap (WebGL) on desktop, fallback to D3/SVG MapComponent on mobile.
  * Supports an optional 3D globe mode (globe.gl) selectable from Settings.
  */
+import type { PanArticle } from '@/services/pan';
 import { isMobileDevice } from '@/utils';
 import { MapComponent } from './Map';
 import { DeckGLMap, type DeckMapView, type CountryClickPayload } from './DeckGLMap';
@@ -11,13 +12,10 @@ import type {
   MapLayers,
   Hotspot,
   NewsItem,
-  InternetOutage,
   RelatedAsset,
   AssetType,
   AisDisruptionEvent,
   AisDensityZone,
-  CableAdvisory,
-  RepairShip,
   SocialUnrestEvent,
   MilitaryFlight,
   MilitaryVessel,
@@ -25,35 +23,17 @@ import type {
   MilitaryVesselCluster,
   NaturalEvent,
   UcdpGeoEvent,
-  CyberThreat,
-  CableHealthRecord,
 } from '@/types';
-import type { AirportDelayAlert, PositionSample } from '@/services/aviation';
+import type { AirportDelayAlert } from '@/services/aviation';
 import type { DisplacementFlow } from '@/services/displacement';
 import type { Earthquake } from '@/services/earthquakes';
 import type { ClimateAnomaly } from '@/services/climate';
 import type { WeatherAlert } from '@/services/weather';
-import type { PositiveGeoEvent } from '@/services/positive-events-geo';
-import type { KindnessPoint } from '@/services/kindness-data';
-import type { HappinessData } from '@/services/happiness-data';
-import type { SpeciesRecovery } from '@/services/conservation-data';
-import type { RenewableInstallation } from '@/services/renewable-installations';
-import type { ResilienceRankingItem } from '@/services/resilience';
 import type { RadiationObservation } from '@/services/radiation';
-import type { GpsJamHex } from '@/services/gps-interference';
 import type { SatellitePosition } from '@/services/satellites';
-import type { IranEvent } from '@/services/conflict';
 import type { ImageryScene } from '@/generated/server/worldmonitor/imagery/v1/service_server';
-import type { WebcamEntry, WebcamCluster } from '@/generated/client/worldmonitor/webcam/v1/service_client';
-import type { TrafficAnomaly as ProtoTrafficAnomaly, DdosLocationHit } from '@/generated/client/worldmonitor/infrastructure/v1/service_client';
 import type { DiseaseOutbreakItem } from '@/services/disease-outbreaks';
-import type { GetChokepointStatusResponse } from '@/services/supply-chain';
-import type { ScenarioVisualState, ScenarioResult } from '@/config/scenario-templates';
-import { getAuthState } from '@/services/auth-state';
-import { hasPremiumAccess } from '@/services/panel-gating';
-import { trackGateHit } from '@/services/analytics';
 
-export type { ScenarioVisualState, ScenarioResult };
 
 export type TimeRange = '1h' | '6h' | '24h' | '48h' | '7d' | 'all';
 export type MapView = 'global' | 'america' | 'mena' | 'eu' | 'asia' | 'latam' | 'africa' | 'oceania';
@@ -93,7 +73,6 @@ export class MapContainer {
   private deckGLMap: DeckGLMap | null = null;
   private svgMap: MapComponent | null = null;
   private globeMap: GlobeMap | null = null;
-  private supplyChainPanel: import('@/components/SupplyChainPanel').SupplyChainPanel | null = null;
   private initialState: MapContainerState;
   private useDeckGL: boolean;
   private useGlobe: boolean;
@@ -106,21 +85,15 @@ export class MapContainer {
   private cachedOnTimeRangeChanged: ((range: TimeRange) => void) | null = null;
   private cachedOnCountryClicked: ((country: CountryClickPayload) => void) | null = null;
   private cachedOnHotspotClicked: ((hotspot: Hotspot) => void) | null = null;
-  private cachedOnAircraftPositionsUpdate: ((positions: PositionSample[]) => void) | null = null;
   private cachedOnMapContextMenu: ((payload: { lat: number; lon: number; screenX: number; screenY: number; countryCode?: string; countryName?: string }) => void) | null = null;
 
   // ─── Data cache (survives map mode switches) ───────────────────────────────
   private cachedEarthquakes: Earthquake[] | null = null;
   private cachedWeatherAlerts: WeatherAlert[] | null = null;
-  private cachedOutages: InternetOutage[] | null = null;
   private cachedAisDisruptions: AisDisruptionEvent[] | null = null;
   private cachedAisDensity: AisDensityZone[] | null = null;
-  private cachedCableAdvisories: CableAdvisory[] | null = null;
-  private cachedRepairShips: RepairShip[] | null = null;
-  private cachedCableHealth: Record<string, CableHealthRecord> | null = null;
   private cachedProtests: SocialUnrestEvent[] | null = null;
   private cachedFlightDelays: AirportDelayAlert[] | null = null;
-  private cachedAircraftPositions: PositionSample[] | null = null;
   private cachedMilitaryFlights: MilitaryFlight[] | null = null;
   private cachedMilitaryFlightClusters: MilitaryFlightCluster[] | null = null;
   private cachedMilitaryVessels: MilitaryVessel[] | null = null;
@@ -132,25 +105,15 @@ export class MapContainer {
   private cachedDisplacementFlows: DisplacementFlow[] | null = null;
   private cachedClimateAnomalies: ClimateAnomaly[] | null = null;
   private cachedRadiationObservations: RadiationObservation[] | null = null;
-  private cachedGpsJamming: GpsJamHex[] | null = null;
   private cachedSatellites: SatellitePosition[] | null = null;
   private cachedDiseaseOutbreaks: DiseaseOutbreakItem[] | null = null;
-  private cachedCyberThreats: CyberThreat[] | null = null;
-  private cachedIranEvents: IranEvent[] | null = null;
+  private cachedPanNews: PanArticle[] | null = null;
   private cachedNewsLocations: NewsLocationMarker[] | null = null;
-  private cachedPositiveEvents: PositiveGeoEvent[] | null = null;
-  private cachedKindnessData: KindnessPoint[] | null = null;
-  private cachedHappinessScores: HappinessData | null = null;
   private cachedCIIScores: CIIScore[] | null = null;
-  private cachedResilienceRanking: ResilienceRankingItem[] | null = null;
-  private cachedResilienceGreyedOut: ResilienceRankingItem[] = [];
-  private cachedSpeciesRecovery: SpeciesRecovery[] | null = null;
-  private cachedRenewableInstallations: RenewableInstallation[] | null = null;
   private cachedHotspotActivity: NewsItem[] | null = null;
   private cachedEscalationFlights: MilitaryFlight[] | null = null;
   private cachedEscalationVessels: MilitaryVessel[] | null = null;
   private cachedImageryScenes: ImageryScene[] | null = null;
-  private cachedWebcams: Array<WebcamEntry | WebcamCluster> | null = null;
 
   constructor(container: HTMLElement, initialState: MapContainerState, preferGlobe = false) {
     this.container = container;
@@ -159,10 +122,6 @@ export class MapContainer {
     this.useGlobe = preferGlobe && this.hasWebGLSupport();
 
     this.useDeckGL = !this.useGlobe && this.shouldUseDeckGL();
-
-    if (!this.useDeckGL && this.initialState.layers?.resilienceScore) {
-      this.initialState = { ...this.initialState, layers: { ...this.initialState.layers, resilienceScore: false } };
-    }
 
     this.init();
   }
@@ -281,19 +240,14 @@ export class MapContainer {
     if (this.cachedOnTimeRangeChanged) this.onTimeRangeChanged(this.cachedOnTimeRangeChanged);
     if (this.cachedOnCountryClicked) this.onCountryClicked(this.cachedOnCountryClicked);
     if (this.cachedOnHotspotClicked) this.onHotspotClicked(this.cachedOnHotspotClicked);
-    if (this.cachedOnAircraftPositionsUpdate) this.setOnAircraftPositionsUpdate(this.cachedOnAircraftPositionsUpdate);
     if (this.cachedOnMapContextMenu) this.onMapContextMenu(this.cachedOnMapContextMenu);
 
     // 2. Re-push all cached data
     if (this.cachedEarthquakes) this.setEarthquakes(this.cachedEarthquakes);
     if (this.cachedWeatherAlerts) this.setWeatherAlerts(this.cachedWeatherAlerts);
-    if (this.cachedOutages) this.setOutages(this.cachedOutages);
     if (this.cachedAisDisruptions != null && this.cachedAisDensity != null) this.setAisData(this.cachedAisDisruptions, this.cachedAisDensity);
-    if (this.cachedCableAdvisories != null && this.cachedRepairShips != null) this.setCableActivity(this.cachedCableAdvisories, this.cachedRepairShips);
-    if (this.cachedCableHealth) this.setCableHealth(this.cachedCableHealth);
     if (this.cachedProtests) this.setProtests(this.cachedProtests);
     if (this.cachedFlightDelays) this.setFlightDelays(this.cachedFlightDelays);
-    if (this.cachedAircraftPositions) this.setAircraftPositions(this.cachedAircraftPositions);
     if (this.cachedMilitaryFlights) this.setMilitaryFlights(this.cachedMilitaryFlights, this.cachedMilitaryFlightClusters ?? []);
     if (this.cachedMilitaryVessels) this.setMilitaryVessels(this.cachedMilitaryVessels, this.cachedMilitaryVesselClusters ?? []);
     if (this.cachedNaturalEvents) this.setNaturalEvents(this.cachedNaturalEvents);
@@ -303,27 +257,14 @@ export class MapContainer {
     if (this.cachedDisplacementFlows) this.setDisplacementFlows(this.cachedDisplacementFlows);
     if (this.cachedClimateAnomalies) this.setClimateAnomalies(this.cachedClimateAnomalies);
     if (this.cachedRadiationObservations) this.setRadiationObservations(this.cachedRadiationObservations);
-    if (this.cachedGpsJamming) this.setGpsJamming(this.cachedGpsJamming);
     if (this.cachedSatellites) this.setSatellites(this.cachedSatellites);
+    if (this.cachedPanNews) this.setPanNews(this.cachedPanNews);
     if (this.cachedDiseaseOutbreaks) this.setDiseaseOutbreaks(this.cachedDiseaseOutbreaks);
-    if (this.cachedCyberThreats) this.setCyberThreats(this.cachedCyberThreats);
-    if (this.cachedIranEvents) this.setIranEvents(this.cachedIranEvents);
     if (this.cachedNewsLocations) this.setNewsLocations(this.cachedNewsLocations);
-    if (this.cachedPositiveEvents) this.setPositiveEvents(this.cachedPositiveEvents);
-    if (this.cachedKindnessData) this.setKindnessData(this.cachedKindnessData);
-    if (this.cachedHappinessScores) this.setHappinessScores(this.cachedHappinessScores);
     if (this.cachedCIIScores) this.setCIIScores(this.cachedCIIScores);
-    if (this.cachedResilienceRanking) this.setResilienceRanking(this.cachedResilienceRanking, this.cachedResilienceGreyedOut);
-    if (this.cachedSpeciesRecovery) this.setSpeciesRecoveryZones(this.cachedSpeciesRecovery);
-    if (this.cachedRenewableInstallations) this.setRenewableInstallations(this.cachedRenewableInstallations);
     if (this.cachedHotspotActivity) this.updateHotspotActivity(this.cachedHotspotActivity);
     if (this.cachedEscalationFlights && this.cachedEscalationVessels) this.updateMilitaryForEscalation(this.cachedEscalationFlights, this.cachedEscalationVessels);
     if (this.cachedImageryScenes) this.setImageryScenes(this.cachedImageryScenes);
-    if (this.cachedWebcams) {
-      if (this.useGlobe) this.globeMap?.setWebcams(this.cachedWebcams);
-      else if (this.useDeckGL) this.deckGLMap?.setWebcams(this.cachedWebcams);
-      else this.svgMap?.setWebcams(this.cachedWebcams);
-    }
   }
 
   public isGlobeMode(): boolean {
@@ -406,9 +347,8 @@ export class MapContainer {
   }
 
   public setLayers(layers: MapLayers): void {
-    const sanitized = !this.useDeckGL && layers.resilienceScore ? { ...layers, resilienceScore: false } : layers;
-    if (this.useGlobe) { this.globeMap?.setLayers(sanitized); return; }
-    if (this.useDeckGL) { this.deckGLMap?.setLayers(sanitized); } else { this.svgMap?.setLayers(sanitized); }
+    if (this.useGlobe) { this.globeMap?.setLayers(layers); return; }
+    if (this.useDeckGL) { this.deckGLMap?.setLayers(layers); } else { this.svgMap?.setLayers(layers); }
   }
 
   public getState(): MapContainerState {
@@ -434,33 +374,10 @@ export class MapContainer {
     if (this.useDeckGL) { this.deckGLMap?.setImageryScenes(scenes); }
   }
 
-  public setWebcams(markers: Array<WebcamEntry | WebcamCluster>): void {
-    this.cachedWebcams = markers;
-    if (this.useGlobe) { this.globeMap?.setWebcams(markers); return; }
-    if (this.useDeckGL) { this.deckGLMap?.setWebcams(markers); }
-    else { this.svgMap?.setWebcams(markers); }
-  }
-
   public setWeatherAlerts(alerts: WeatherAlert[]): void {
     this.cachedWeatherAlerts = alerts;
     if (this.useGlobe) { this.globeMap?.setWeatherAlerts(alerts); return; }
     if (this.useDeckGL) { this.deckGLMap?.setWeatherAlerts(alerts); } else { this.svgMap?.setWeatherAlerts(alerts); }
-  }
-
-  public setOutages(outages: InternetOutage[]): void {
-    this.cachedOutages = outages;
-    if (this.useGlobe) { this.globeMap?.setOutages(outages); return; }
-    if (this.useDeckGL) { this.deckGLMap?.setOutages(outages); } else { this.svgMap?.setOutages(outages); }
-  }
-
-  public setTrafficAnomalies(anomalies: ProtoTrafficAnomaly[]): void {
-    if (this.useGlobe) { this.globeMap?.setTrafficAnomalies(anomalies); return; }
-    if (this.useDeckGL) { this.deckGLMap?.setTrafficAnomalies(anomalies); }
-  }
-
-  public setDdosLocations(hits: DdosLocationHit[]): void {
-    if (this.useGlobe) { this.globeMap?.setDdosLocations(hits); return; }
-    if (this.useDeckGL) { this.deckGLMap?.setDdosLocations(hits); }
   }
 
   public setAisData(disruptions: AisDisruptionEvent[], density: AisDensityZone[]): void {
@@ -471,27 +388,6 @@ export class MapContainer {
       this.deckGLMap?.setAisData(disruptions, density);
     } else {
       this.svgMap?.setAisData(disruptions, density);
-    }
-  }
-
-  public setCableActivity(advisories: CableAdvisory[], repairShips: RepairShip[]): void {
-    this.cachedCableAdvisories = advisories;
-    this.cachedRepairShips = repairShips;
-    if (this.useGlobe) { this.globeMap?.setCableActivity(advisories, repairShips); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setCableActivity(advisories, repairShips);
-    } else {
-      this.svgMap?.setCableActivity(advisories, repairShips);
-    }
-  }
-
-  public setCableHealth(healthMap: Record<string, CableHealthRecord>): void {
-    this.cachedCableHealth = healthMap;
-    if (this.useGlobe) { this.globeMap?.setCableHealth(healthMap); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setCableHealth(healthMap);
-    } else {
-      this.svgMap?.setCableHealth(healthMap);
     }
   }
 
@@ -512,15 +408,6 @@ export class MapContainer {
       this.deckGLMap?.setFlightDelays(delays);
     } else {
       this.svgMap?.setFlightDelays(delays);
-    }
-  }
-
-  public setAircraftPositions(positions: PositionSample[]): void {
-    this.cachedAircraftPositions = positions;
-    if (this.useDeckGL) {
-      this.deckGLMap?.setAircraftPositions(positions);
-    } else {
-      this.svgMap?.setAircraftPositions(positions);
     }
   }
 
@@ -598,43 +485,20 @@ export class MapContainer {
     }
   }
 
-  public setGpsJamming(hexes: GpsJamHex[]): void {
-    this.cachedGpsJamming = hexes;
-    if (this.useGlobe) { this.globeMap?.setGpsJamming(hexes); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setGpsJamming(hexes);
-    }
-  }
-
   public setSatellites(positions: SatellitePosition[]): void {
     this.cachedSatellites = positions;
     if (this.useGlobe) { this.globeMap?.setSatellites(positions); return; }
+  }
+
+  public setPanNews(articles: PanArticle[]): void {
+    this.cachedPanNews = articles;
+    if (this.useDeckGL) this.deckGLMap?.setPanNews(articles);
   }
 
   public setDiseaseOutbreaks(outbreaks: DiseaseOutbreakItem[]): void {
     this.cachedDiseaseOutbreaks = outbreaks;
     if (this.useGlobe) return; // TODO: add globe support for disease outbreaks layer
     if (this.useDeckGL) this.deckGLMap?.setDiseaseOutbreaks(outbreaks);
-  }
-
-  public setCyberThreats(threats: CyberThreat[]): void {
-    this.cachedCyberThreats = threats;
-    if (this.useGlobe) { this.globeMap?.setCyberThreats(threats); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setCyberThreats(threats);
-    } else {
-      this.svgMap?.setCyberThreats(threats);
-    }
-  }
-
-  public setIranEvents(events: IranEvent[]): void {
-    this.cachedIranEvents = events;
-    if (this.useGlobe) { this.globeMap?.setIranEvents(events); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setIranEvents(events);
-    } else {
-      this.svgMap?.setIranEvents(events);
-    }
   }
 
   public setNewsLocations(data: NewsLocationMarker[]): void {
@@ -647,69 +511,10 @@ export class MapContainer {
     }
   }
 
-  public setPositiveEvents(events: PositiveGeoEvent[]): void {
-    this.cachedPositiveEvents = events;
-    if (this.useGlobe) { this.globeMap?.setPositiveEvents(events); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setPositiveEvents(events);
-    }
-    // SVG map does not support positive events layer
-  }
-
-  public setKindnessData(points: KindnessPoint[]): void {
-    this.cachedKindnessData = points;
-    if (this.useGlobe) { this.globeMap?.setKindnessData(points); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setKindnessData(points);
-    }
-    // SVG map does not support kindness layer
-  }
-
-  public setHappinessScores(data: HappinessData): void {
-    this.cachedHappinessScores = data;
-    if (this.useGlobe) { this.globeMap?.setHappinessScores(data); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setHappinessScores(data);
-    }
-    // SVG map does not support choropleth overlay
-  }
-
-  public setChokepointData(data: GetChokepointStatusResponse | null): void {
-    if (this.useGlobe) { this.globeMap?.setChokepointData(data); return; }
-    if (this.useDeckGL) { this.deckGLMap?.setChokepointData(data); return; }
-    this.svgMap?.setChokepointData(data);
-  }
-
   public setCIIScores(scores: CIIScore[]): void {
     this.cachedCIIScores = scores;
     if (this.useGlobe) { this.globeMap?.setCIIScores(scores); return; }
     if (this.useDeckGL) { this.deckGLMap?.setCIIScores(scores); }
-  }
-
-  public setResilienceRanking(items: ResilienceRankingItem[], greyedOut: ResilienceRankingItem[] = []): void {
-    this.cachedResilienceRanking = items;
-    this.cachedResilienceGreyedOut = greyedOut;
-    if (this.useDeckGL) {
-      this.deckGLMap?.setResilienceRanking(items, greyedOut);
-    }
-  }
-
-  public setSpeciesRecoveryZones(species: SpeciesRecovery[]): void {
-    this.cachedSpeciesRecovery = species;
-    if (this.useGlobe) { this.globeMap?.setSpeciesRecoveryZones(species); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setSpeciesRecoveryZones(species);
-    }
-    // SVG map does not support species recovery layer
-  }
-
-  public setRenewableInstallations(installations: RenewableInstallation[]): void {
-    this.cachedRenewableInstallations = installations;
-    if (this.useGlobe) { this.globeMap?.setRenewableInstallations(installations); return; }
-    if (this.useDeckGL) {
-      this.deckGLMap?.setRenewableInstallations(installations);
-    }
-    // SVG map does not support renewable installations layer
   }
 
   public updateHotspotActivity(news: NewsItem[]): void {
@@ -764,13 +569,6 @@ export class MapContainer {
     this.cachedOnLayerChange = callback;
     if (this.useGlobe) { this.globeMap?.setOnLayerChange(callback); return; }
     if (this.useDeckGL) { this.deckGLMap?.setOnLayerChange(callback); } else { this.svgMap?.setOnLayerChange(callback); }
-  }
-
-  public setOnAircraftPositionsUpdate(callback: (positions: PositionSample[]) => void): void {
-    this.cachedOnAircraftPositionsUpdate = callback;
-    if (this.useDeckGL) {
-      this.deckGLMap?.setOnAircraftPositionsUpdate(callback);
-    }
   }
 
   public getBbox(): string | null {
@@ -851,7 +649,6 @@ export class MapContainer {
 
   // Layer enable/disable and trigger methods
   public enableLayer(layer: keyof MapLayers): void {
-    if (layer === 'resilienceScore' && !this.useDeckGL) return;
     if (this.useGlobe) { this.globeMap?.enableLayer(layer); return; }
     if (this.useDeckGL) {
       this.deckGLMap?.enableLayer(layer);
@@ -982,55 +779,8 @@ export class MapContainer {
     this.deckGLMap?.clearHighlightedRoute();
   }
 
-  public setBypassRoutes(corridors: Array<{fromPort: [number, number]; toPort: [number, number]}>): void {
-    this.deckGLMap?.setBypassRoutes(corridors);
-  }
-
-  public clearBypassRoutes(): void {
-    this.deckGLMap?.clearBypassRoutes();
-  }
-
   public zoomToRoutes(routeIds: string[]): void {
     this.deckGLMap?.zoomToRoutes(routeIds);
-  }
-
-  // ─── Scenario Engine ─────────────────────────────────────────────────────────
-
-  public setSupplyChainPanel(panel: import('@/components/SupplyChainPanel').SupplyChainPanel): void {
-    this.supplyChainPanel = panel;
-  }
-
-  /**
-   * Activate a scenario across all active renderers.
-   * PRO-gated — free users trigger `trackGateHit('scenario-engine')` only.
-   *
-   * @param scenarioId  Template ID from scenario-templates.ts
-   * @param result      Computed result from the scenario worker
-   */
-  public activateScenario(scenarioId: string, result: ScenarioResult): void {
-    if (!hasPremiumAccess(getAuthState())) {
-      trackGateHit('scenario-engine');
-      return;
-    }
-    const state: ScenarioVisualState = {
-      scenarioId,
-      disruptedChokepointIds: result.affectedChokepointIds,
-      affectedIso2s: result.topImpactCountries.map((c: { iso2: string }) => c.iso2),
-    };
-    this.deckGLMap?.setScenarioState(state);
-    this.svgMap?.setScenarioState(state);
-    this.globeMap?.setScenarioState(state);
-    this.supplyChainPanel?.showScenarioSummary(scenarioId, result);
-  }
-
-  /**
-   * Deactivate the current scenario and restore normal visual state.
-   */
-  public deactivateScenario(): void {
-    this.deckGLMap?.setScenarioState(null);
-    this.svgMap?.setScenarioState(null);
-    this.globeMap?.setScenarioState(null);
-    this.supplyChainPanel?.hideScenarioSummary();
   }
 
   // Utility methods
@@ -1056,19 +806,13 @@ export class MapContainer {
     this.cachedOnTimeRangeChanged = null;
     this.cachedOnCountryClicked = null;
     this.cachedOnHotspotClicked = null;
-    this.cachedOnAircraftPositionsUpdate = null;
     this.cachedOnMapContextMenu = null;
     this.cachedEarthquakes = null;
     this.cachedWeatherAlerts = null;
-    this.cachedOutages = null;
     this.cachedAisDisruptions = null;
     this.cachedAisDensity = null;
-    this.cachedCableAdvisories = null;
-    this.cachedRepairShips = null;
-    this.cachedCableHealth = null;
     this.cachedProtests = null;
     this.cachedFlightDelays = null;
-    this.cachedAircraftPositions = null;
     this.cachedMilitaryFlights = null;
     this.cachedMilitaryFlightClusters = null;
     this.cachedMilitaryVessels = null;
@@ -1080,18 +824,11 @@ export class MapContainer {
     this.cachedDisplacementFlows = null;
     this.cachedClimateAnomalies = null;
     this.cachedRadiationObservations = null;
-    this.cachedGpsJamming = null;
     this.cachedSatellites = null;
     this.cachedDiseaseOutbreaks = null;
-    this.cachedCyberThreats = null;
-    this.cachedIranEvents = null;
+    this.cachedPanNews = null;
     this.cachedNewsLocations = null;
-    this.cachedPositiveEvents = null;
-    this.cachedKindnessData = null;
-    this.cachedHappinessScores = null;
     this.cachedCIIScores = null;
-    this.cachedSpeciesRecovery = null;
-    this.cachedRenewableInstallations = null;
     this.cachedHotspotActivity = null;
     this.cachedEscalationFlights = null;
     this.cachedEscalationVessels = null;

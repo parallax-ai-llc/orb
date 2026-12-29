@@ -92,13 +92,6 @@ export function setCachedPipelineRegistries(update: {
   };
 }
 
-/** Test-only: reset cache state so suites can exercise the drain-once behavior. */
-export function __resetPipelineRegistryStoreForTests(): void {
-  cache = { gas: undefined, oil: undefined, source: 'none' };
-  drained = false;
-  reader = defaultBootstrapReader;
-}
-
 /** Test-only: inject a fake bootstrap reader so suites can verify drain-once without
  *  a real bootstrap payload. */
 export function __setBootstrapReaderForTests(fn: (key: string) => unknown): void {

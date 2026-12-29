@@ -1,39 +1,20 @@
 export type DataSourceId =
-  | 'acled'
-  | 'opensky'
-  | 'wingbits'
+  | 'adsb'
   | 'ais'
   | 'usgs'
   | 'gdelt'
   | 'gdelt_doc'
   | 'rss'
-  | 'polymarket'
-  | 'predictions'
-  | 'pizzint'
-  | 'outages'
-  | 'cyber_threats'
   | 'weather'
-  | 'economic'
-  | 'oil'
-  | 'spending'
   | 'firms'
-  | 'acled_conflict'
   | 'ucdp'
-  | 'hapi'
   | 'ucdp_events'
   | 'unhcr'
   | 'climate'
   | 'worldpop'
-  | 'giving'
-  | 'bis'
-  | 'bls'
-  | 'wto_trade'
-  | 'supply_chain'
   | 'security_advisories'
-  | 'gpsjam'
   | 'sanctions_pressure'
-  | 'radiation'
-  | 'treasury_revenue';
+  | 'radiation';
 
 // AppContext lives in src/app/app-context.ts because it references
 // components, services, and utils (top-level aggregate type).
@@ -381,14 +362,6 @@ export interface UcdpGeoEvent {
   source_original: string;
 }
 
-// WorldPop Population Exposure
-export interface CountryPopulation {
-  code: string;
-  name: string;
-  population: number;
-  densityPerKm2: number;
-}
-
 export interface PopulationExposure {
   eventId: string;
   eventName: string;
@@ -509,26 +482,6 @@ export interface CableHealthRecord {
   evidence: CableHealthEvidence[];
 }
 
-export interface CableHealthResponse {
-  generatedAt: string;
-  cables: Record<string, CableHealthRecord>;
-}
-
-export interface ShippingChokepoint {
-  id: string;
-  name: string;
-  lat: number;
-  lon: number;
-  desc: string;
-}
-
-export interface CyberRegion {
-  id: string;
-  group: string;
-  aka: string;
-  sponsor: string;
-}
-
 // Nuclear facility types
 export type NuclearFacilityType =
   | 'plant'        // Power reactors
@@ -613,7 +566,6 @@ export interface PanelConfig {
   name: string;
   enabled: boolean;
   priority?: number;
-  premium?: 'locked' | 'enhanced';
 }
 
 export interface MapLayers {
@@ -630,8 +582,6 @@ export interface MapLayers {
   weather: boolean;
   economic: boolean;
   waterways: boolean;
-  outages: boolean;
-  cyberThreats: boolean;
   datacenters: boolean;
   protests: boolean;
   flights: boolean;
@@ -659,33 +609,23 @@ export interface MapLayers {
   gulfInvestments: boolean;
   // Trade route layers
   tradeRoutes: boolean;
-  // Iran attacks layer
-  iranAttacks: boolean;
-  // GPS/GNSS interference layer
-  gpsJamming: boolean;
   // Satellite orbital tracking + imagery footprints
   satellites: boolean;
 
   // CII choropleth layer
   ciiChoropleth: boolean;
-  // Resilience choropleth layer
-  resilienceScore: boolean;
   // Overlay layers
   dayNight: boolean;
   // Commodity variant layers
   miningSites: boolean;
   processingPlants: boolean;
   commodityPorts: boolean;
-  webcams: boolean;
   // Health layers
   diseaseOutbreaks: boolean;
+  panNews: boolean;
   // Energy variant layers (new — optional so existing MapLayers literals
   // across all other variants remain valid without touching them).
   storageFacilities?: boolean;
-  fuelShortages?: boolean;
-  /** Live tanker positions (AIS ship type 80-89) inside chokepoint bboxes.
-   *  Refreshed every 60s via getVesselSnapshot. Energy Atlas parity-push. */
-  liveTankers?: boolean;
 }
 
 export interface AIDataCenter {
@@ -757,22 +697,9 @@ export interface CriticalMineralProject {
   significance: string;
 }
 
-export interface AppState {
-  currentView: 'global' | 'us';
-  mapZoom: number;
-  mapPan: { x: number; y: number };
-  mapLayers: MapLayers;
-  panels: Record<string, PanelConfig>;
-  monitors: Monitor[];
-  allNews: NewsItem[];
-  isLoading: boolean;
-}
-
-export type FeedCategory = 'politics' | 'tech' | 'finance' | 'gov' | 'intel';
-
 // Social Unrest / Protest Types
 export type ProtestSeverity = 'low' | 'medium' | 'high';
-export type ProtestSource = 'acled' | 'gdelt' | 'rss';
+export type ProtestSource = 'gdelt' | 'rss';
 export type ProtestEventType = 'protest' | 'riot' | 'strike' | 'demonstration' | 'civil_unrest';
 
 export interface SocialUnrestEvent {
@@ -798,18 +725,6 @@ export interface SocialUnrestEvent {
   validated: boolean;
   imageUrl?: string;
   sentiment?: 'angry' | 'peaceful' | 'mixed';
-}
-
-export interface ProtestCluster {
-  id: string;
-  country: string;
-  region?: string;
-  eventCount: number;
-  events: SocialUnrestEvent[];
-  severity: ProtestSeverity;
-  startDate: Date;
-  endDate: Date;
-  primaryCause?: string;
 }
 
 export interface MonitoredAirport {
@@ -1000,49 +915,6 @@ export interface MilitaryVesselCluster {
   vessels: MilitaryVessel[];
   region?: string;
   activityType?: 'exercise' | 'deployment' | 'transit' | 'unknown';
-}
-
-// Combined military activity summary
-export interface MilitaryActivitySummary {
-  flights: MilitaryFlight[];
-  vessels: MilitaryVessel[];
-  flightClusters: MilitaryFlightCluster[];
-  vesselClusters: MilitaryVesselCluster[];
-  activeOperations: number;
-  lastUpdate: Date;
-}
-
-// PizzINT - Pentagon Pizza Index Types
-export type PizzIntDefconLevel = 1 | 2 | 3 | 4 | 5;
-export type PizzIntDataFreshness = 'fresh' | 'stale';
-
-export interface PizzIntLocation {
-  place_id: string;
-  name: string;
-  address: string;
-  current_popularity: number;
-  percentage_of_usual: number | null;
-  is_spike: boolean;
-  spike_magnitude: number | null;
-  data_source: string;
-  recorded_at: string;
-  data_freshness: PizzIntDataFreshness;
-  is_closed_now: boolean;
-  lat?: number;
-  lng?: number;
-  distance_miles?: number;
-}
-
-export interface PizzIntStatus {
-  defconLevel: PizzIntDefconLevel;
-  defconLabel: string;
-  aggregateActivity: number;
-  activeSpikes: number;
-  locationsMonitored: number;
-  locationsOpen: number;
-  lastUpdate: Date;
-  dataFreshness: PizzIntDataFreshness;
-  locations: PizzIntLocation[];
 }
 
 // GDELT Country Tension Pairs
@@ -1496,25 +1368,17 @@ export interface CountryBriefSignals {
   militaryVessels: number;
   militaryFlightsInCountry: number;
   militaryVesselsInCountry: number;
-  outages: number;
   aisDisruptions: number;
   satelliteFires: number;
   radiationAnomalies: number;
-  temporalAnomalies: number;
-  cyberThreats: number;
   earthquakes: number;
   displacementOutflow: number;
   climateStress: number;
   conflictEvents: number;
-  activeStrikes: number;
-  orefSirens: number;
-  orefHistory24h: number;
   aviationDisruptions: number;
   travelAdvisories: number;
   travelAdvisoryMaxLevel: string | null;
-  gpsJammingHexes: number;
   isTier1: boolean;
-  thermalEscalations: number;
   sanctionsDesignations: number;
   sanctionsNewDesignations: number;
 }

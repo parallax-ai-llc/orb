@@ -436,13 +436,8 @@ export class IntelligenceFindingsBadge {
     const icons: Record<string, string> = {
       // Correlation signals
       breaking_surge: '🔥',
-      silent_divergence: '🔇',
-      flow_price_divergence: '📊',
-      explained_market_move: '💡',
-      prediction_leads_news: '🔮',
       geo_convergence: '🌍',
       hotspot_escalation: '⚠️',
-      news_leads_markets: '📰',
       velocity_spike: '📈',
       keyword_spike: '📊',
       convergence: '🔀',

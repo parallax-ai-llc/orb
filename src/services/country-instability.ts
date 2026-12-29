@@ -1,15 +1,13 @@
-import type { SocialUnrestEvent, MilitaryFlight, MilitaryVessel, ClusteredEvent, InternetOutage, AisDisruptionEvent, CyberThreat } from '@/types';
+import type { SocialUnrestEvent, MilitaryFlight, MilitaryVessel, ClusteredEvent, AisDisruptionEvent } from '@/types';
 import type { AirportDelayAlert } from '@/services/aviation';
 import type { SecurityAdvisory } from '@/services/security-advisories';
-import type { TemporalAnomaly } from '@/services/temporal-baseline';
 import { tokenizeForMatch, matchKeyword } from '@/utils/keyword-match';
 import { INTEL_HOTSPOTS, CONFLICT_ZONES, STRATEGIC_WATERWAYS } from '@/config/geo';
 import { CURATED_COUNTRIES, DEFAULT_BASELINE_RISK, DEFAULT_EVENT_MULTIPLIER, getHotspotCountries } from '@/config/countries';
 import { focalPointDetector } from './focal-point-detector';
-import type { ConflictEvent, UcdpConflictStatus, HapiConflictSummary } from './conflict';
+import type { UcdpConflictStatus } from './conflict';
 import type { CountryDisplacement } from '@/services/displacement';
 import type { ClimateAnomaly } from '@/services/climate';
-import type { GpsJamHex } from '@/services/gps-interference';
 import type { Earthquake } from '@/generated/client/worldmonitor/seismology/v1/service_client';
 import type { CountrySanctionsPressure } from '@/services/sanctions-pressure';
 import { getCountryAtCoordinates, iso3ToIso2Code, nameToCountryCode, getCountryNameByCode, matchCountryNamesInText, ME_STRIKE_BOUNDS, resolveCountryFromBounds } from './country-geometry';
@@ -34,36 +32,17 @@ export interface ComponentScores {
 }
 
 interface CountryData {
-  protests: SocialUnrestEvent[];
-  conflicts: ConflictEvent[];
-  ucdpStatus: UcdpConflictStatus | null;
-  hapiSummary: HapiConflictSummary | null;
-  militaryFlights: MilitaryFlight[];
+  protests: SocialUnrestEvent[];  ucdpStatus: UcdpConflictStatus | null;  militaryFlights: MilitaryFlight[];
   militaryVessels: MilitaryVessel[];
-  newsEvents: ClusteredEvent[];
-  outages: InternetOutage[];
-  strikes: Array<{ severity: string; timestamp: number; lat: number; lon: number; title: string; id: string }>;
-  aviationDisruptions: AirportDelayAlert[];
+  newsEvents: ClusteredEvent[];  aviationDisruptions: AirportDelayAlert[];
   displacementOutflow: number;
-  climateStress: number;
-  orefAlertCount: number;
-  orefHistoryCount24h: number;
-  advisoryMaxLevel: SecurityAdvisory['level'] | null;
+  climateStress: number;  advisoryMaxLevel: SecurityAdvisory['level'] | null;
   advisoryCount: number;
-  advisorySources: Set<string>;
-  gpsJammingHighCount: number;
-  gpsJammingMediumCount: number;
-  aisDisruptionHighCount: number;
+  advisorySources: Set<string>;  aisDisruptionHighCount: number;
   aisDisruptionElevatedCount: number;
   aisDisruptionLowCount: number;
   satelliteFireCount: number;
-  satelliteFireHighCount: number;
-  cyberThreatCriticalCount: number;
-  cyberThreatHighCount: number;
-  cyberThreatMediumCount: number;
-  temporalAnomalyCount: number;
-  temporalAnomalyCriticalCount: number;
-  earthquakeSignificantCount: number;
+  satelliteFireHighCount: number;  earthquakeSignificantCount: number;
   earthquakeMajorCount: number;
   earthquakeSevereCount: number;
   sanctionsEntryCount: number;
@@ -72,10 +51,10 @@ interface CountryData {
 
 export { TIER1_COUNTRIES } from '@/config/countries';
 
-const LEARNING_DURATION_MS = 15 * 60 * 1000;
+/** Scores jump while the first round of sources loads, so alerts wait this long. */
+const LEARNING_DURATION_MS = 2 * 60 * 1000;
 let learningStartTime: number | null = null;
 let isLearningComplete = false;
-let hasCachedScoresAvailable = false;
 let intelligenceSignalsLoaded = false;
 
 export function setIntelligenceSignalsLoaded(): void {
@@ -89,17 +68,11 @@ export function hasIntelligenceSignalsLoaded(): boolean {
 export function hasAnyIntelligenceData(): boolean {
   for (const data of countryDataMap.values()) {
     if (
-      data.conflicts.length > 0 ||
       data.protests.length > 0 ||
-      data.strikes.length > 0 ||
       data.militaryFlights.length > 0 ||
       data.militaryVessels.length > 0 ||
-      data.outages.length > 0 ||
       data.ucdpStatus !== null ||
-      data.hapiSummary !== null ||
       data.climateStress > 0 ||
-      data.gpsJammingHighCount > 0 ||
-      data.gpsJammingMediumCount > 0 ||
       data.aisDisruptionHighCount > 0 ||
       data.aisDisruptionElevatedCount > 0 ||
       data.aisDisruptionLowCount > 0
@@ -110,13 +83,6 @@ export function hasAnyIntelligenceData(): boolean {
   return false;
 }
 
-export function setHasCachedScores(hasScores: boolean): void {
-  hasCachedScoresAvailable = hasScores;
-  if (hasScores) {
-    isLearningComplete = true;
-  }
-}
-
 export function startLearning(): void {
   if (learningStartTime === null) {
     learningStartTime = Date.now();
@@ -124,7 +90,6 @@ export function startLearning(): void {
 }
 
 export function isInLearningMode(): boolean {
-  if (hasCachedScoresAvailable) return false;
   if (isLearningComplete) return false;
   if (learningStartTime === null) return true;
 
@@ -137,11 +102,11 @@ export function isInLearningMode(): boolean {
 }
 
 export function getLearningProgress(): { inLearning: boolean; remainingMinutes: number; progress: number } {
-  if (hasCachedScoresAvailable || isLearningComplete) {
+  if (isLearningComplete) {
     return { inLearning: false, remainingMinutes: 0, progress: 100 };
   }
   if (learningStartTime === null) {
-    return { inLearning: true, remainingMinutes: 15, progress: 0 };
+    return { inLearning: true, remainingMinutes: 2, progress: 0 };
   }
 
   const elapsed = Date.now() - learningStartTime;
@@ -158,16 +123,6 @@ export function getLearningProgress(): { inLearning: boolean; remainingMinutes: 
 let processedCount = 0;
 let unmappedCount = 0;
 
-export function getIngestStats(): { processed: number; unmapped: number; rate: number } {
-  const rate = processedCount > 0 ? unmappedCount / processedCount : 0;
-  return { processed: processedCount, unmapped: unmappedCount, rate };
-}
-
-export function resetIngestStats(): void {
-  processedCount = 0;
-  unmappedCount = 0;
-}
-
 function ensureISO2(code: string): string | null {
   const upper = code.trim().toUpperCase();
   if (/^[A-Z]{2}$/.test(upper)) return upper;
@@ -183,36 +138,17 @@ const previousScores = new Map<string, number>();
 
 function initCountryData(): CountryData {
   return {
-    protests: [],
-    conflicts: [],
-    ucdpStatus: null,
-    hapiSummary: null,
-    militaryFlights: [],
+    protests: [],    ucdpStatus: null,    militaryFlights: [],
     militaryVessels: [],
-    newsEvents: [],
-    outages: [],
-    strikes: [],
-    aviationDisruptions: [],
+    newsEvents: [],    aviationDisruptions: [],
     displacementOutflow: 0,
-    climateStress: 0,
-    orefAlertCount: 0,
-    orefHistoryCount24h: 0,
-    advisoryMaxLevel: null,
+    climateStress: 0,    advisoryMaxLevel: null,
     advisoryCount: 0,
-    advisorySources: new Set(),
-    gpsJammingHighCount: 0,
-    gpsJammingMediumCount: 0,
-    aisDisruptionHighCount: 0,
+    advisorySources: new Set(),    aisDisruptionHighCount: 0,
     aisDisruptionElevatedCount: 0,
     aisDisruptionLowCount: 0,
     satelliteFireCount: 0,
-    satelliteFireHighCount: 0,
-    cyberThreatCriticalCount: 0,
-    cyberThreatHighCount: 0,
-    cyberThreatMediumCount: 0,
-    temporalAnomalyCount: 0,
-    temporalAnomalyCriticalCount: 0,
-    earthquakeSignificantCount: 0,
+    satelliteFireHighCount: 0,    earthquakeSignificantCount: 0,
     earthquakeMajorCount: 0,
     earthquakeSevereCount: 0,
     sanctionsEntryCount: 0,
@@ -222,19 +158,8 @@ function initCountryData(): CountryData {
 
 const newsEventIndexMap = new Map<string, Map<string, number>>();
 
-export function clearCountryData(): void {
-  countryDataMap.clear();
-  hotspotActivityMap.clear();
-  newsEventIndexMap.clear();
-  intelligenceSignalsLoaded = false;
-}
-
 export function getCountryData(code: string): CountryData | undefined {
   return countryDataMap.get(code);
-}
-
-export function getPreviousScores(): Map<string, number> {
-  return previousScores;
 }
 
 export type { CountryData };
@@ -259,18 +184,6 @@ export function ingestProtestsForCII(events: SocialUnrestEvent[]): void {
   }
 }
 
-export function ingestConflictsForCII(events: ConflictEvent[]): void {
-  for (const [, data] of countryDataMap) data.conflicts = [];
-  for (const e of events) {
-    processedCount++;
-    const code = normalizeCountryName(e.country);
-    if (!code) { unmappedCount++; continue; }
-    if (!countryDataMap.has(code)) countryDataMap.set(code, initCountryData());
-    countryDataMap.get(code)!.conflicts.push(e);
-    trackHotspotActivity(e.lat, e.lon, e.fatalities > 0 ? 3 : 2);
-  }
-}
-
 export function ingestUcdpForCII(classifications: Map<string, UcdpConflictStatus>): void {
   for (const [code, status] of classifications) {
     processedCount++;
@@ -278,16 +191,6 @@ export function ingestUcdpForCII(classifications: Map<string, UcdpConflictStatus
     if (!iso2) { unmappedCount++; continue; }
     if (!countryDataMap.has(iso2)) countryDataMap.set(iso2, initCountryData());
     countryDataMap.get(iso2)!.ucdpStatus = status;
-  }
-}
-
-export function ingestHapiForCII(summaries: Map<string, HapiConflictSummary>): void {
-  for (const [code, summary] of summaries) {
-    processedCount++;
-    const iso2 = ensureISO2(code);
-    if (!iso2) { unmappedCount++; continue; }
-    if (!countryDataMap.has(iso2)) countryDataMap.set(iso2, initCountryData());
-    countryDataMap.get(iso2)!.hapiSummary = summary;
   }
 }
 
@@ -491,52 +394,6 @@ function coordsToBoundsCountry(lat: number, lon: number): string | null {
   return resolveCountryFromBounds(lat, lon, ME_STRIKE_BOUNDS);
 }
 
-export function ingestStrikesForCII(events: Array<{
-  id: string; category: string; severity: string;
-  latitude: number; longitude: number; timestamp: number;
-  title: string; locationName: string;
-}>): void {
-  for (const [, data] of countryDataMap) data.strikes = [];
-
-  const seen = new Set<string>();
-  for (const e of events) {
-    if (seen.has(e.id)) continue;
-    seen.add(e.id);
-    const code = getCountryAtCoordinates(e.latitude, e.longitude)?.code
-      ?? coordsToBoundsCountry(e.latitude, e.longitude);
-    if (!code || code === 'XX') continue;
-    if (!countryDataMap.has(code)) countryDataMap.set(code, initCountryData());
-    countryDataMap.get(code)!.strikes.push({
-      severity: e.severity,
-      timestamp: e.timestamp < 1e12 ? e.timestamp * 1000 : e.timestamp,
-      lat: e.latitude, lon: e.longitude,
-      title: e.title || e.locationName, id: e.id,
-    });
-  }
-}
-
-export function ingestOutagesForCII(outages: InternetOutage[]): void {
-  for (const [, data] of countryDataMap) data.outages = [];
-  for (const o of outages) {
-    processedCount++;
-    const code = normalizeCountryName(o.country);
-    if (!code) { unmappedCount++; continue; }
-    if (!countryDataMap.has(code)) countryDataMap.set(code, initCountryData());
-    countryDataMap.get(code)!.outages.push(o);
-  }
-}
-
-export function ingestOrefForCII(alertCount: number, historyCount24h: number): void {
-  if (!countryDataMap.has('IL')) countryDataMap.set('IL', initCountryData());
-  const data = countryDataMap.get('IL')!;
-  data.orefAlertCount = alertCount;
-  data.orefHistoryCount24h = historyCount24h;
-}
-
-function getOrefBlendBoost(code: string, data: CountryData): number {
-  if (code !== 'IL') return 0;
-  return (data.orefAlertCount > 0 ? 15 : 0) + (data.orefHistoryCount24h >= 10 ? 10 : data.orefHistoryCount24h >= 3 ? 5 : 0);
-}
 
 export function ingestAviationForCII(alerts: AirportDelayAlert[]): void {
   for (const [, data] of countryDataMap) data.aviationDisruptions = [];
@@ -604,43 +461,9 @@ function getSupplementalSignalBoost(data: CountryData): number {
     8,
     data.satelliteFireHighCount * 1.5 + Math.min(20, data.satelliteFireCount) * 0.25,
   );
-  const cyberBoost = Math.min(
-    12,
-    data.cyberThreatCriticalCount * 3 + data.cyberThreatHighCount * 1.8 + data.cyberThreatMediumCount * 0.9,
-  );
-  const temporalBoost = Math.min(
-    6,
-    data.temporalAnomalyCriticalCount * 2 + data.temporalAnomalyCount * 0.75,
-  );
-  return aisBoost + fireBoost + cyberBoost + temporalBoost;
+  return aisBoost + fireBoost;
 }
 
-const h3CountryCache = new Map<string, string>();
-
-export function ingestGpsJammingForCII(hexes: GpsJamHex[]): void {
-  for (const [, data] of countryDataMap) {
-    data.gpsJammingHighCount = 0;
-    data.gpsJammingMediumCount = 0;
-  }
-
-  for (const hex of hexes) {
-    let code = h3CountryCache.get(hex.h3);
-    if (!code) {
-      const hit = getCountryAtCoordinates(hex.lat, hex.lon);
-      if (hit) {
-        code = hit.code;
-        h3CountryCache.set(hex.h3, code);
-      } else {
-        continue;
-      }
-    }
-
-    if (!countryDataMap.has(code)) countryDataMap.set(code, initCountryData());
-    const data = countryDataMap.get(code)!;
-    if (hex.level === 'high') data.gpsJammingHighCount++;
-    else data.gpsJammingMediumCount++;
-  }
-}
 
 function resolveCountryForSignal(countryHint: string | undefined, lat: number, lon: number): string | null {
   if (countryHint) {
@@ -697,44 +520,6 @@ export function ingestSatelliteFiresForCII(fires: Array<{
   }
 }
 
-export function ingestCyberThreatsForCII(threats: CyberThreat[]): void {
-  for (const [, data] of countryDataMap) {
-    data.cyberThreatCriticalCount = 0;
-    data.cyberThreatHighCount = 0;
-    data.cyberThreatMediumCount = 0;
-  }
-
-  for (const threat of threats) {
-    processedCount++;
-    const code = resolveCountryForSignal(threat.country, threat.lat, threat.lon);
-    if (!code) { unmappedCount++; continue; }
-    if (!countryDataMap.has(code)) countryDataMap.set(code, initCountryData());
-    const data = countryDataMap.get(code)!;
-    if (threat.severity === 'critical') data.cyberThreatCriticalCount++;
-    else if (threat.severity === 'high') data.cyberThreatHighCount++;
-    else if (threat.severity === 'medium') data.cyberThreatMediumCount++;
-  }
-}
-
-export function ingestTemporalAnomaliesForCII(anomalies: TemporalAnomaly[]): void {
-  for (const [, data] of countryDataMap) {
-    data.temporalAnomalyCount = 0;
-    data.temporalAnomalyCriticalCount = 0;
-  }
-
-  for (const anomaly of anomalies) {
-    const region = anomaly.region.trim();
-    if (!region || region.toLowerCase() === 'global') continue;
-    processedCount++;
-
-    const code = ensureISO2(region) || normalizeCountryName(region);
-    if (!code) { unmappedCount++; continue; }
-    if (!countryDataMap.has(code)) countryDataMap.set(code, initCountryData());
-    const data = countryDataMap.get(code)!;
-    data.temporalAnomalyCount++;
-    if (anomaly.severity === 'critical') data.temporalAnomalyCriticalCount++;
-  }
-}
 
 const EARTHQUAKE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -813,16 +598,7 @@ function calcUnrestScore(data: CountryData, countryCode: string): number {
     severityBoost = Math.min(20, highSeverity * 10 * multiplier);
   }
 
-  let outageBoost = 0;
-  if (data.outages.length > 0) {
-    const totalOutages = data.outages.filter(o => o.severity === 'total').length;
-    const majorOutages = data.outages.filter(o => o.severity === 'major').length;
-    const partialOutages = data.outages.filter(o => o.severity === 'partial').length;
-
-    outageBoost = Math.min(50, totalOutages * 30 + majorOutages * 15 + partialOutages * 5);
-  }
-
-  return Math.min(100, baseScore + fatalityBoost + severityBoost + outageBoost);
+  return Math.min(100, baseScore + fatalityBoost + severityBoost);
 }
 
 function calcNewsConflictFloor(data: CountryData, multiplier: number, now = Date.now()): number {
@@ -855,49 +631,8 @@ function calcNewsConflictFloor(data: CountryData, multiplier: number, now = Date
 }
 
 function calcConflictScore(data: CountryData, countryCode: string): number {
-  const events = data.conflicts;
   const multiplier = CURATED_COUNTRIES[countryCode]?.eventMultiplier ?? DEFAULT_EVENT_MULTIPLIER;
-
-  let acledScore = 0;
-  if (events.length > 0) {
-    const battleCount = events.filter(e => e.eventType === 'battle').length;
-    const explosionCount = events.filter(e => e.eventType === 'explosion' || e.eventType === 'remote_violence').length;
-    const civilianCount = events.filter(e => e.eventType === 'violence_against_civilians').length;
-    const totalFatalities = events.reduce((sum, e) => sum + e.fatalities, 0);
-
-    const eventScore = Math.min(50, (battleCount * 3 + explosionCount * 4 + civilianCount * 5) * multiplier);
-    const fatalityScore = Math.min(40, Math.sqrt(totalFatalities) * 5 * multiplier);
-    const civilianBoost = civilianCount > 0 ? Math.min(10, civilianCount * 3) : 0;
-    acledScore = eventScore + fatalityScore + civilianBoost;
-  }
-
-  let hapiFallback = 0;
-  if (events.length === 0 && data.hapiSummary) {
-    const h = data.hapiSummary;
-    hapiFallback = Math.min(60, h.eventsPoliticalViolence * 3 * multiplier);
-  }
-
-  let newsFloor = 0;
-  if (events.length === 0 && hapiFallback === 0) {
-    newsFloor = calcNewsConflictFloor(data, multiplier);
-  }
-
-  let strikeBoost = 0;
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const recentStrikes = data.strikes.filter(s => s.timestamp >= sevenDaysAgo);
-  if (recentStrikes.length > 0) {
-    const highCount = recentStrikes.filter(s =>
-      s.severity.toLowerCase() === 'high' || s.severity.toLowerCase() === 'critical'
-    ).length;
-    strikeBoost = Math.min(50, recentStrikes.length * 3 + highCount * 5);
-  }
-
-  let orefBoost = 0;
-  if (countryCode === 'IL' && data.orefAlertCount > 0) {
-    orefBoost = 25 + Math.min(25, data.orefAlertCount * 5);
-  }
-
-  return Math.min(100, Math.max(acledScore, hapiFallback, newsFloor) + strikeBoost + orefBoost);
+  return Math.max(getUcdpFloor(data), calcNewsConflictFloor(data, multiplier));
 }
 
 function getUcdpFloor(data: CountryData): number {
@@ -925,9 +660,7 @@ function calcSecurityScore(data: CountryData): number {
   }
   aviationScore = Math.min(40, aviationScore);
 
-  const gpsJammingScore = Math.min(35, data.gpsJammingHighCount * 5 + data.gpsJammingMediumCount * 2);
-
-  return Math.min(100, flightScore + vesselScore + aviationScore + gpsJammingScore);
+  return Math.min(100, flightScore + vesselScore + aviationScore);
 }
 
 function calcInformationScore(data: CountryData, countryCode: string): number {
@@ -1011,7 +744,7 @@ export function calculateCII(): CountryScore[] {
 
     const advisoryBoost = getAdvisoryBoost(data);
     const supplementalSignalBoost = getSupplementalSignalBoost(data);
-    const blendedScore = baselineRisk * 0.4 + eventScore * 0.6 + hotspotBoost + newsUrgencyBoost + focalBoost + displacementBoost + climateBoost + getOrefBlendBoost(code, data) + advisoryBoost + supplementalSignalBoost + getEarthquakeBoost(data) + getSanctionsBoost(data);
+    const blendedScore = baselineRisk * 0.4 + eventScore * 0.6 + hotspotBoost + newsUrgencyBoost + focalBoost + displacementBoost + climateBoost + advisoryBoost + supplementalSignalBoost + getEarthquakeBoost(data) + getSanctionsBoost(data);
 
     const floor = Math.max(getUcdpFloor(data), getAdvisoryFloor(data));
     const score = Math.round(Math.min(100, Math.max(floor, blendedScore)));
@@ -1033,10 +766,6 @@ export function calculateCII(): CountryScore[] {
   }
 
   return scores.sort((a, b) => b.score - a.score);
-}
-
-export function getTopUnstableCountries(limit = 10): CountryScore[] {
-  return calculateCII().slice(0, limit);
 }
 
 export function getCountryScore(code: string): number | null {
@@ -1066,7 +795,7 @@ export function getCountryScore(code: string): number | null {
   const climateBoost = data.climateStress;
   const advisoryBoost = getAdvisoryBoost(data);
   const supplementalSignalBoost = getSupplementalSignalBoost(data);
-  const blendedScore = baselineRisk * 0.4 + eventScore * 0.6 + hotspotBoost + newsUrgencyBoost + focalBoost + displacementBoost + climateBoost + getOrefBlendBoost(code, data) + advisoryBoost + supplementalSignalBoost;
+  const blendedScore = baselineRisk * 0.4 + eventScore * 0.6 + hotspotBoost + newsUrgencyBoost + focalBoost + displacementBoost + climateBoost + advisoryBoost + supplementalSignalBoost;
 
   const floor = Math.max(getUcdpFloor(data), getAdvisoryFloor(data));
   return Math.round(Math.min(100, Math.max(floor, blendedScore)));

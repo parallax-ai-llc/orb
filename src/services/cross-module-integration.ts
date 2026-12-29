@@ -2,7 +2,7 @@ import { getLocationName, type GeoConvergenceAlert } from './geo-convergence';
 import type { CountryScore } from './country-instability';
 import { getLatestSanctionsPressure, type SanctionsPressureResult } from './sanctions-pressure';
 import { getLatestRadiationWatch, type RadiationObservation } from './radiation';
-import type { CascadeResult, CascadeImpactLevel } from '@/types';
+import type { CascadeImpactLevel } from '@/types';
 import { calculateCII, isInLearningMode } from './country-instability';
 import { getCountryNameByCode } from './country-geometry';
 import { t } from '@/services/i18n';
@@ -102,10 +102,6 @@ const previousCIIScores = new Map<string, number>();
 const ALERT_MERGE_WINDOW_MS = 2 * 60 * 60 * 1000;
 const ALERT_MERGE_DISTANCE_KM = 200;
 
-let alertIdCounter = 0;
-function generateAlertId(): string {
-  return `alert-${Date.now()}-${++alertIdCounter}`;
-}
 
 function haversineDistance(
   lat1: number,
@@ -135,12 +131,6 @@ function getPriorityFromCIIChange(change: number, level: CountryScore['level']):
   return 'low';
 }
 
-function getPriorityFromCascadeImpact(impact: CascadeImpactLevel, count: number): AlertPriority {
-  if (impact === 'critical' || (impact === 'high' && count >= 3)) return 'critical';
-  if (impact === 'high' || count >= 5) return 'high';
-  if (impact === 'medium' || count >= 3) return 'medium';
-  return 'low';
-}
 
 function getPriorityFromConvergence(score: number, typeCount: number): AlertPriority {
   // Convergence: 4+ event types or score 90+ = critical, 3 types or 70+ = high
@@ -228,35 +218,6 @@ export function createCIIAlert(
     summary: t(summaryKey, { from: previousScore, to: currentScore, change: changeStr, driver }),
     components: { ciiChange },
     countries: [country],
-    timestamp: new Date(),
-  };
-
-  return addAndMergeAlert(alert);
-}
-
-export function createCascadeAlert(cascade: CascadeResult): UnifiedAlert | null {
-  if (cascade.countriesAffected.length === 0) return null;
-
-  const highestImpact = cascade.countriesAffected[0]?.impactLevel || 'low';
-  const cascadeAlert: CascadeAlert = {
-    sourceId: cascade.source.id,
-    sourceName: cascade.source.name,
-    sourceType: cascade.source.type,
-    countriesAffected: cascade.countriesAffected.length,
-    highestImpact,
-  };
-
-  const alert: UnifiedAlert = {
-    id: generateAlertId(),
-    type: 'cascade',
-    priority: getPriorityFromCascadeImpact(highestImpact, cascade.countriesAffected.length),
-    title: t('alerts.infraAlert', { name: cascade.source.name }),
-    summary: t('alerts.countriesAffected', { count: cascade.countriesAffected.length, impact: highestImpact }),
-    components: { cascade: cascadeAlert },
-    location: cascade.source.coordinates
-      ? { lat: cascade.source.coordinates[1], lon: cascade.source.coordinates[0] }
-      : undefined,
-    countries: cascade.countriesAffected.map(c => c.country),
     timestamp: new Date(),
   };
 
@@ -805,10 +766,6 @@ export function getAlerts(): UnifiedAlert[] {
 export function getRecentAlerts(hours: number = 24): UnifiedAlert[] {
   const cutoff = Date.now() - hours * 60 * 60 * 1000;
   return alerts.filter(a => a.timestamp.getTime() > cutoff);
-}
-
-export function clearAlerts(): void {
-  alerts.length = 0;
 }
 
 export function getAlertCount(): { critical: number; high: number; medium: number; low: number } {

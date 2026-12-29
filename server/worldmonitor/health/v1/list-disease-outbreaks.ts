@@ -5,7 +5,7 @@ import type {
   ListDiseaseOutbreaksResponse,
 } from '../../../../src/generated/server/worldmonitor/health/v1/service_server';
 
-import { getCachedJson } from '../../../_shared/redis';
+import { getCachedJson } from '../../../_shared/cache';
 
 const REDIS_KEY = 'health:disease-outbreaks:v1';
 
@@ -21,7 +21,7 @@ export const listDiseaseOutbreaks: HealthServiceHandler['listDiseaseOutbreaks'] 
   _ctx: ServerContext,
   _req: ListDiseaseOutbreaksRequest,
 ): Promise<ListDiseaseOutbreaksResponse> => {
-  const data = (await getCachedJson(REDIS_KEY, true)) as Partial<ListDiseaseOutbreaksResponse> | null;
+  const data = (await getCachedJson(REDIS_KEY)) as Partial<ListDiseaseOutbreaksResponse> | null;
   return {
     outbreaks: data?.outbreaks ?? [],
     fetchedAt: data?.fetchedAt ?? 0,
