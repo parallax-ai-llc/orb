@@ -2,12 +2,10 @@
 import type { ListSanctionsPressureResponse, SanctionsEntityType } from '../../src/generated/server/worldmonitor/sanctions/v1/service_server';
 import { countryCode } from './countries';
 import { fetchJson, fetchOk, fetchText, parseCsv, withRetry } from './http';
-
-/** Written once a day by .github/workflows/sanctions.yml to the data branch. */
-const SNAPSHOT = 'https://raw.githubusercontent.com/parallax-ai-llc/orb/data/sanctions.json';
+import { SNAPSHOTS } from './snapshots';
 
 export async function sanctionsPressure(): Promise<ListSanctionsPressureResponse> {
-  const data = await withRetry(() => fetchJson<ListSanctionsPressureResponse>(SNAPSHOT));
+  const data = await withRetry(() => fetchJson<ListSanctionsPressureResponse>(`${SNAPSHOTS}/sanctions.json`));
   if (!data.totalCount) throw new Error('sanctions snapshot is empty');
   return data;
 }
