@@ -1,6 +1,69 @@
 {
  "advisories": [
   {
+   "title": "Bahrain - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhr.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "BH"
+  },
+  {
+   "title": "Jordan - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jor.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "JO"
+  },
+  {
+   "title": "Oman - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.omn.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "OM"
+  },
+  {
+   "title": "Saudi Arabia - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sau.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "SA"
+  },
+  {
+   "title": "Kuwait - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kwt.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "KW"
+  },
+  {
+   "title": "United Arab Emirates - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.are.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "AE"
+  },
+  {
+   "title": "Qatar - Level 4: Do Not Travel",
+   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.qat.html",
+   "pubDate": "2027-01-01T00:00:00.000Z",
+   "source": "US State Dept",
+   "sourceCountry": "US",
+   "level": "do-not-travel",
+   "country": "QA"
+  },
+  {
    "title": "Cuba - Level 3: Reconsider Travel",
    "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cub.html",
    "pubDate": "2026-12-28T00:00:00.000Z",
@@ -10,15 +73,6 @@
    "country": "CU"
   },
   {
-   "title": "United Arab Emirates - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.are.html",
-   "pubDate": "2026-12-21T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "AE"
-  },
-  {
    "title": "Trinidad and Tobago - Level 2: Exercise Increased Caution",
    "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tto.html",
    "pubDate": "2026-12-18T00:00:00.000Z",
@@ -26,15 +80,6 @@
    "sourceCountry": "US",
    "level": "caution",
    "country": "TT"
-  },
-  {
-   "title": "Oman - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.omn.html",
-   "pubDate": "2026-12-11T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "OM"
   },
   {
    "title": "Barbados - Level 2: Exercise Increased Caution",
@@ -181,24 +226,6 @@
    "country": "YE"
   },
   {
-   "title": "Bahrain - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhr.html",
-   "pubDate": "2026-10-23T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "BH"
-  },
-  {
-   "title": "Jordan - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jor.html",
-   "pubDate": "2026-10-23T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "JO"
-  },
-  {
    "title": "Lebanon - Level 4: Do Not Travel",
    "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbn.html",
    "pubDate": "2026-10-23T00:00:00.000Z",
@@ -208,24 +235,6 @@
    "country": "LB"
   },
   {
-   "title": "Saudi Arabia - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sau.html",
-   "pubDate": "2026-10-23T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "SA"
-  },
-  {
-   "title": "Kuwait - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kwt.html",
-   "pubDate": "2026-10-23T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "KW"
-  },
-  {
    "title": "Iraq - Level 4: Do Not Travel",
    "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irq.html",
    "pubDate": "2026-10-23T00:00:00.000Z",
@@ -233,15 +242,6 @@
    "sourceCountry": "US",
    "level": "do-not-travel",
    "country": "IQ"
-  },
-  {
-   "title": "Qatar - Level 3: Reconsider Travel",
-   "link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.qat.html",
-   "pubDate": "2026-10-23T00:00:00.000Z",
-   "source": "US State Dept",
-   "sourceCountry": "US",
-   "level": "reconsider",
-   "country": "QA"
   },
   {
    "title": "Israel - Level 3: Reconsider Travel",
@@ -1964,10 +1964,15 @@
   }
  ],
  "byCountry": {
+  "BH": "do-not-travel",
+  "JO": "do-not-travel",
+  "OM": "do-not-travel",
+  "SA": "do-not-travel",
+  "KW": "do-not-travel",
+  "AE": "do-not-travel",
+  "QA": "do-not-travel",
   "CU": "reconsider",
-  "AE": "reconsider",
   "TT": "caution",
-  "OM": "reconsider",
   "BB": "caution",
   "AG": "normal",
   "GT": "reconsider",
@@ -1984,13 +1989,8 @@
   "IR": "do-not-travel",
   "SY": "do-not-travel",
   "YE": "do-not-travel",
-  "BH": "reconsider",
-  "JO": "reconsider",
   "LB": "do-not-travel",
-  "SA": "reconsider",
-  "KW": "reconsider",
   "IQ": "do-not-travel",
-  "QA": "reconsider",
   "IL": "reconsider",
   "FR": "caution",
   "CN": "caution",
